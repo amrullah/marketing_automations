@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+{% for face in brand.font_faces %}
+@font-face {
+  font-family: "{{ face.family }}";
+  src: url("{{ face.uri }}") format("{{ face.format }}");
+  font-weight: {{ face.weight }};
+  font-display: block;
+}
+{% endfor %}
+:root {
+  --background: {{ brand.colors.background }};
+  --surface: {{ brand.colors.surface }};
+  --text: {{ brand.colors.text }};
+  --accent: {{ brand.colors.accent }};
+  --cta-background: {{ brand.colors.cta_background }};
+  --cta-text: {{ brand.colors.cta_text }};
+  --heading-font: {{ brand.heading_stack | safe }};
+  --body-font: {{ brand.body_stack | safe }};
+  --heading-weight: {{ brand.heading_weight }};
+  --body-weight: {{ brand.body_weight }};
+}
+{% include "minimal_product/template.css" %}
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="logo"><img src="{{ brand.logo_uri }}" alt="{{ brand.name }}"></div>
+
+  <div class="headline" data-fit="headline" data-max-size="104" data-min-size="48">{{ headline }}</div>
+  
+  <div class="hero"><img src="{{ product_image_uri }}" alt="Product"></div>
+
+  <div class="footer">
+    <div class="offer">
+      {% if offer %}<div class="offer-text" data-fit="offer" data-max-size="44" data-min-size="24">{{ offer }}</div>{% endif %}
+    </div>
+    <div class="cta"><div class="cta-text" data-fit="cta" data-max-size="36" data-min-size="20">{{ cta }}</div></div>
+  </div>
+</div>
+<script>
+{% include "_shared/fit.js" %}
+</script>
+</body>
+</html>

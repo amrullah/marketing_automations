@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# App runtime data (uploads, outputs, run history)
+data/
+
+clients/

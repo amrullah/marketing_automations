@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Creative Generator</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main>
+    <h1>Creative Generator <small>Wineskin · Minimal product showcase · 1080×1350</small></h1>
+
+    <form id="form">
+      <section>
+        <label for="image">Product image</label>
+        <input id="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <img id="preview" alt="" hidden>
+      </section>
+
+      <section>
+        <div class="row-head">
+          <h2>Variations</h2>
+          <button type="button" id="add" class="secondary">+ Add variation</button>
+        </div>
+        <div id="variations"></div>
+      </section>
+
+      <button type="submit" id="submit">Generate</button>
+      <p id="error" class="error" role="alert" hidden></p>
+    </form>
+
+    <section id="results" hidden>
+      <h2>Results</h2>
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <section id="history-section" hidden>
+      <h2>Previous runs</h2>
+      <ul id="history"></ul>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
