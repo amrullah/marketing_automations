@@ -1,0 +1,331 @@
+[
+  {
+    "id": "inter",
+    "family": "Inter",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "poppins",
+    "family": "Poppins",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "montserrat",
+    "family": "Montserrat",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "open-sans",
+    "family": "Open Sans",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "lato",
+    "family": "Lato",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "roboto",
+    "family": "Roboto",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "work-sans",
+    "family": "Work Sans",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "dm-sans",
+    "family": "DM Sans",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "nunito",
+    "family": "Nunito",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "raleway",
+    "family": "Raleway",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "manrope",
+    "family": "Manrope",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "outfit",
+    "family": "Outfit",
+    "category": "sans",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "playfair-display",
+    "family": "Playfair Display",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "lora",
+    "family": "Lora",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "merriweather",
+    "family": "Merriweather",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "cormorant-garamond",
+    "family": "Cormorant Garamond",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "dm-serif-display",
+    "family": "DM Serif Display",
+    "category": "serif",
+    "weights": [
+      400
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "libre-baskerville",
+    "family": "Libre Baskerville",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "eb-garamond",
+    "family": "EB Garamond",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "crimson-text",
+    "family": "Crimson Text",
+    "category": "serif",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "serif"
+  },
+  {
+    "id": "pacifico",
+    "family": "Pacifico",
+    "category": "script",
+    "weights": [
+      400
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "dancing-script",
+    "family": "Dancing Script",
+    "category": "script",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "great-vibes",
+    "family": "Great Vibes",
+    "category": "script",
+    "weights": [
+      400
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "caveat",
+    "family": "Caveat",
+    "category": "script",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "satisfy",
+    "family": "Satisfy",
+    "category": "script",
+    "weights": [
+      400
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "sacramento",
+    "family": "Sacramento",
+    "category": "script",
+    "weights": [
+      400
+    ],
+    "fallback": "cursive"
+  },
+  {
+    "id": "bebas-neue",
+    "family": "Bebas Neue",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "oswald",
+    "family": "Oswald",
+    "category": "display",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "anton",
+    "family": "Anton",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "abril-fatface",
+    "family": "Abril Fatface",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "archivo-black",
+    "family": "Archivo Black",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "lobster",
+    "family": "Lobster",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "fredoka",
+    "family": "Fredoka",
+    "category": "display",
+    "weights": [
+      400,
+      700
+    ],
+    "fallback": "sans-serif"
+  },
+  {
+    "id": "righteous",
+    "family": "Righteous",
+    "category": "display",
+    "weights": [
+      400
+    ],
+    "fallback": "sans-serif"
+  }
+]

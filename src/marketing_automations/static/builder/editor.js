@@ -1,0 +1,143 @@
+import { html, useState, useEffect, useRef, useMemo } from "../vendor/htm-preact-standalone.module.js";
+import { get, post, put, request, money, when } from "./api.js";
+import { Controls } from "./controls.js";
+import { Preview } from "./preview.js";
+
+const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", import: "Imported", seed: "Starting version" };
+
+function Chat({ tid, busy, run, log, setLog, lastCost }) {
+  const [text, setText] = useState("");
+  const send = async (e) => {
+    e.preventDefault();
+    const message = text.trim(); if (!message || busy) return;
+    setText("");
+    const history = log.map((m) => ({ role: m.role, content: m.text }));
+    setLog((l) => [...l, { role: "user", text: message }]);
+    const out = await run(() => post(`/api/builder/templates/${tid}/chat`, { message, history }));
+    if (out) setLog((l) => [...l, { role: "assistant", text: out.notes || "Done.", cost: out.round_cost_micro_usd }]);
+  };
+  return html`<div class="panel"><h3>Ask the AI for changes</h3>
+    <div class="chatlog">${log.length === 0 && html`<p class="hint">For anything the controls don't cover, e.g. “add a soft shadow under the product” or “make it feel more premium”.</p>`}
+      ${log.map((m) => html`<div class=${`msg ${m.role}`}>${m.text}${m.cost != null && html`<small> · ${money(m.cost)}</small>`}</div>`)}</div>
+    <form class="chatform" onSubmit=${send}>
+      <input type="text" value=${text} placeholder="Describe a change…" onInput=${(e) => setText(e.target.value)} disabled=${busy} />
+      <button disabled=${busy || !text.trim()}>Send</button></form></div>`;
+}
+
+function Suggestions({ tid, busy, run, onAccepted, setLog }) {
+  const [items, setItems] = useState(null);
+  const ask = async () => { const out = await run(() => post(`/api/builder/templates/${tid}/suggest`)); if (out) setItems(out.suggestions); };
+  const accept = async (s, i) => {
+    const out = await run(() => post(`/api/builder/templates/${tid}/accept`, { change_request: s.change_request }));
+    if (out) { setItems((l) => l.filter((_, j) => j !== i)); setLog((l) => [...l, { role: "assistant", text: `Applied “${s.title}”. ${out.notes}`, cost: out.round_cost_micro_usd }]); onAccepted(); }
+  };
+  return html`<div class="panel"><div class="row-head"><h3>Suggest improvements</h3>
+      <button class="secondary" disabled=${busy} onClick=${ask}>Ask the AI to critique</button></div>
+    ${items && items.length === 0 && html`<p class="hint">No more suggestions.</p>`}
+    ${(items || []).map((s, i) => html`<div class="suggestion"><strong>${s.title}</strong><p>${s.why}</p>
+      <button disabled=${busy} onClick=${() => accept(s, i)}>Accept</button>
+      <button class="secondary" onClick=${() => setItems((l) => l.filter((_, j) => j !== i))}>Ignore</button></div>`)}</div>`;
+}
+
+function Checks({ result }) {
+  if (!result) return null;
+  return html`<div class="panel"><h3>Text-length stress test ${result.passed ? html`<span class="pill green">Passed</span>` : html`<span class="pill red">Failed</span>`}</h3>
+    ${result.fit_issues.length > 0 && html`<ul class="error">${result.fit_issues.map((i) => html`<li>${i}</li>`)}</ul>`}
+    ${result.contrast_warnings.length > 0 && html`<p><strong>Contrast warnings</strong> (these don't block saving)</p><ul class="warn">${result.contrast_warnings.map((i) => html`<li>${i}</li>`)}</ul>`}
+    ${result.contrast_unknown.length > 0 && html`<details><summary>Not checkable (${result.contrast_unknown.length})</summary><ul>${result.contrast_unknown.map((i) => html`<li>${i}</li>`)}</ul></details>`}
+    <div class="shots">${result.shots.map((s) => html`<figure><img src=${s.url} alt=${s.label} loading="lazy" /><figcaption>${s.label}</figcaption></figure>`)}</div></div>`;
+}
+
+export function Editor({ tid, meta, back }) {
+  const [st, setSt] = useState(null);
+  const [draft, setDraft] = useState(null);      // unsaved control values (settings)
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [log, setLog] = useState([]);
+  const [checks, setChecks] = useState(null);
+  const [name, setName] = useState("");
+  const [lastCost, setLastCost] = useState(null);
+
+  const apply = (s) => { setSt(s); setDraft(s.head.settings); setName(s.template.name); };
+  const reload = () => get(`/api/builder/templates/${tid}`).then(apply).catch((e) => setError(e.message));
+  useEffect(() => { reload(); }, [tid]);
+
+  // Runs a call, shows a spinner and a plain message on failure; returns the result or null.
+  const run = async (fn) => {
+    setError(""); setBusy(true);
+    try { const out = await fn(); if (out && out.round_cost_micro_usd != null) setLastCost(out.round_cost_micro_usd); await reload(); return out; }
+    catch (e) {
+      setError(e.message + (e.detail?.violations ? "\n• " + e.detail.violations.join("\n• ") : ""));
+      if (e.detail?.stress) setChecks(e.detail.stress);
+      await reload().catch(() => {}); return null;
+    } finally { setBusy(false); }
+  };
+
+  // Controls commit one revision per commit (slider release / 1 s idle), not one per pixel.
+  const idle = useRef(null);
+  const commit = async (settings, extra = {}) => {
+    clearTimeout(idle.current);
+    setError("");
+    try { apply(await put(`/api/builder/templates/${tid}/controls`, { settings, ...extra })); setChecks(null); }
+    catch (e) { setError(e.message); }
+  };
+  const onControl = (settings, { now = false, extra } = {}) => {
+    setDraft(settings);
+    clearTimeout(idle.current);
+    if (now) commit(settings, extra); else idle.current = setTimeout(() => commit(settings, extra), 1000);
+  };
+
+  if (!st) return html`<main class="wide"><a href="#/">← All templates</a><p>${error || "Loading…"}</p></main>`;
+  const t = st.template, head = st.head;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(head.settings);
+  const status = t.status === "retired" ? ["Retired", "gray"] : t.status === "draft" ? ["Draft", "amber"]
+    : t.has_unpublished_changes ? ["Saved · unsaved changes", "amber"] : ["Saved", "green"];
+
+  const doChecks = async () => setChecks(await run(() => post(`/api/builder/templates/${tid}/checks`)));
+  const doSave = async () => {
+    const out = await run(() => post(`/api/builder/templates/${tid}/save`, { name }));
+    if (out) setChecks(out.stress);
+  };
+  const rename = async () => { const n = prompt("New name", t.name); if (n && n.trim()) await run(() => post(`/api/builder/templates/${tid}/rename`, { name: n })); };
+  const duplicate = async () => {
+    const fd = new FormData(); fd.append("from_template_id", tid);
+    try { const o = await request("POST", "/api/builder/templates", fd); location.hash = `#/t/${o.template.id}`; } catch (e) { setError(e.message); }
+  };
+
+  return html`<main class="editor">
+    <header class="edhead">
+      <a href="#/" onClick=${back}>← All templates</a>
+      <h1>${t.name} <span class=${`pill ${status[1]}`}>${status[0]}</span></h1>
+      <div class="edactions">
+        <button class="secondary" onClick=${rename}>Rename</button>
+        <button class="secondary" onClick=${duplicate}>Duplicate</button>
+        <a class="btnlink" href=${`/api/builder/templates/${tid}/export`}>Export</a>
+      </div>
+      <div class="cost" title="Calculated from prices.toml">AI cost for this template: <strong>${money(t.cost_micro_usd)}</strong>${lastCost != null && html` · last round ${money(lastCost)}`}</div>
+    </header>
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+    ${busy && html`<p class="busy">Working… AI rounds can take up to a minute.</p>`}
+
+    <div class="cols">
+      <div class="left">
+        <${Chat} tid=${tid} busy=${busy} run=${run} log=${log} setLog=${setLog} lastCost=${lastCost} />
+        <${Suggestions} tid=${tid} busy=${busy} run=${run} onAccepted=${() => {}} setLog=${setLog} />
+        <${Controls} meta=${meta} head=${head} draft=${draft} onChange=${onControl} />
+        <div class="panel"><h3>History</h3>
+          <button class="secondary" disabled=${busy || !head.parent_id} onClick=${() => run(() => post(`/api/builder/templates/${tid}/undo`))}>Undo</button>
+          <ol class="history">${st.history.map((r) => html`<li class=${r.id === head.id ? "current" : ""}>
+            <button class="link" disabled=${busy} onClick=${() => run(() => post(`/api/builder/templates/${tid}/goto`, { revision_id: r.id }))}>
+              ${SOURCE[r.source] || r.source}</button> <small>${when(r.created_at)}${r.id === st.published_revision_id ? " · saved version" : ""}</small>
+            ${r.note && html`<div class="note">${r.note}</div>`}</li>`)}</ol></div>
+      </div>
+      <div class="right">
+        <${Preview} tid=${tid} meta=${meta} head=${head} draft=${draft} dirty=${dirty} />
+        <div class="panel savebar"><label>Template name<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
+          <button class="secondary" disabled=${busy || dirty} onClick=${doChecks}>Run stress test</button>
+          <button disabled=${busy || dirty} onClick=${doSave}>${t.status === "draft" ? "Save template" : "Save changes"}</button>
+          <p class="hint">Saving runs the stress test (short, long and maximum-length text). It can only be saved when no text overflows. ${dirty ? "Waiting for your latest control change to be recorded…" : ""}</p></div>
+        <${Checks} result=${checks} />
+      </div>
+    </div>
+  </main>`;
+}

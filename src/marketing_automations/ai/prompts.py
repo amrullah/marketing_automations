@@ -1,0 +1,148 @@
+"""System prompt and output schemas. The system prompt is deterministic so it caches (ADR 0002 #9)."""
+
+import json
+from functools import lru_cache
+
+from ..builder import fonts
+from ..builder.colors import ALL_ROLES
+from ..builder.fields import CATALOG, STYLES
+from ..builder.models import POSITION_PRESETS
+
+_STYLE_GUIDANCE = {
+    "minimal_product": "The product is the hero: lots of whitespace, one strong headline, a small offer, a clear CTA.",
+    "product_benefits": "Product image plus a short headline and exactly three benefit points (benefit_1..benefit_3) in a clear list; CTA at the bottom.",
+    "social_proof": "A customer testimonial is the focus, with the customer name and a star rating; the product is supporting; CTA at the bottom.",
+    "offer_sale": "The discount (offer) and promo code are the focus, in a bold badge or banner; product image supports it; CTA is prominent.",
+    "bold_typography": "Text-led: a huge headline and sub-headline dominate; the product image is small; strong contrast and scale.",
+}
+
+
+@lru_cache(maxsize=1)
+def system_prompt() -> str:
+    field_lines = "\n".join(
+        f"- {k}: {f.label} ({'image' if f.kind == 'image' else 'text'}"
+        + (f", at most {f.max_chars} characters" if f.kind == "text" else "")
+        + ")"
+        for k, f in CATALOG.items()
+    )
+    style_lines = "\n".join(f"- {k} ({v['label']}): {_STYLE_GUIDANCE[k]} Typical fields: {', '.join(v['fields'])}."
+                            for k, v in STYLES.items())
+    font_lines = "\n".join(
+        f"- {cat}: " + ", ".join(f.id for f in fonts.catalog().values() if f.category == cat)
+        for cat in ("sans", "serif", "script", "display")
+    )
+    roles = ", ".join(f"var(--color-{r.replace('_', '-')})" for r in ALL_ROLES)
+    return f"""You design reusable, brand-neutral ad templates for a marketing agency. A template is HTML and CSS that the \
+tool renders to a 1080 x 1350 px portrait image. The tool, not you, fills in the text and images. You never see a brand: \
+colours, logo and (usually) fonts are supplied later, so the design must look good with ANY colour palette.
+
+# The contract (the tool checks every rule; a violation rejects your answer)
+HTML
+- Return body markup only: exactly one root element, `<div class="canvas">`, 1080 x 1350 px. No <html>, <head> or <body>.
+- Content goes ONLY into elements marked data-slot="<field>", using the fields listed below. Each slot at most once.
+  Text slots are plain elements with no children; leave them empty. Image slots (product_image, logo) are <img> elements with no src.
+- Text slots MUST be fixed-size boxes: give each a width and a height (or max-height) in CSS so text can shrink to fit.
+- data-slot="logo" (optional, an <img>) must be position:absolute. Place it in a sensible corner; the user can move it.
+- Mark elements the user may switch off with data-optional="<name>" (put it on a wrapper or the slot itself).
+- Forbidden: <script>, <link>, <style>, <iframe>, <object>, <embed>, <form>, <input>, <button>, <video>, <audio>, inline style
+  attributes, on* attributes, src/href/srcset attributes, data-fit*, and any content that is not static markup or inline <svg> shapes.
+CSS
+- Colours ONLY as one of: {roles}; transparent; currentColor; color-mix(in srgb, <those variables> N%, <those variables or transparent>);
+  or black/white with alpha written exactly rgba(0,0,0,A) / rgba(255,255,255,A) (for shadows and overlays). No hex, no named colours,
+  no rgb()/hsl() with other values.
+- Fonts ONLY as font-family: var(--font-heading) or var(--font-body). No @font-face, no 'font' shorthand.
+- Forbidden: @import, @font-face, @layer, url(), image-set(), !important, redefining --color-* or --font-* variables.
+- Do NOT set font-size on text slots to fit; set a sensible size in `settings` instead (the tool shrinks text to fit between its max and min size).
+- Do not rely on images or textures other than the slots; decorative shapes should be CSS or inline SVG using the colour roles.
+
+# Fields (a fixed catalog; you cannot invent new ones)
+{field_lines}
+star_rating is rendered as star glyphs by the tool. benefit_1..benefit_4: use a FIXED number of benefits (e.g. exactly 3) per template.
+
+# Styles
+{style_lines}
+
+# Colour roles (brand-neutral)
+core: primary, secondary, accent, background, text. derived: on_primary, on_secondary, on_accent (readable text ON that colour),
+surface (slightly off background), muted_text. Put text on a primary/secondary/accent fill in the matching on_* colour.
+
+# Settings (controls the user can also change; return only what you want to change in settings_patch, as a JSON string)
+settings = {{
+  "default_fonts": {{"heading": <font id>, "body": <font id>}},
+  "slots": {{"<text field>": {{"font_role": "heading"|"body", "font_locked": bool, "locked_font_id": <font id>|null,
+      "max_size": px, "min_size": px, "weight": 400|700, "align": "left"|"center"|"right", "letter_spacing": em,
+      "line_height": number, "text_case": "none"|"upper"|"lower"|"capitalize"}}}},
+  "product_image": {{"position": one of {sorted(POSITION_PRESETS)}, "offset_x": px, "offset_y": px, "scale": 0.3-2.0}},
+  "logo": {{"corner": "top_left"|"top_right"|"bottom_left"|"bottom_right", "height": px, "margin": px}},
+  "hidden": [names of data-optional elements to hide]
+}}
+Give every text slot a slots entry with a good max_size (px) and min_size. Lock a font (font_locked) only for a decorative display font
+that must not change per brand. Curated font ids (use only these):
+{font_lines}
+
+# Output
+Reply with JSON only, matching the provided schema:
+- name: a short template name.
+- html, css: the full current markup and stylesheet (always return both in full, never a diff).
+- settings_patch: a JSON string of the settings changes ("{{}}" if none). Never rewrite settings the user did not ask to change.
+- fields: for each text field you use, its max_chars (within the catalog limit); size boxes so a text of that length fits when shrunk.
+- product_image_mode: "cutout" if the design expects a transparent product cut-out, "photo" if it expects a photo with background.
+- notes: one or two plain sentences telling a non-technical user what you did.
+When editing, change only what was asked and keep everything else as it is. When violations of the contract are reported to you, fix them all."""
+
+
+_ROUND_PROPS = {
+    "name": {"type": "string"},
+    "html": {"type": "string"},
+    "css": {"type": "string"},
+    "settings_patch": {"type": "string"},
+    "fields": {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {"key": {"type": "string"}, "max_chars": {"type": "integer"}},
+            "required": ["key", "max_chars"],
+            "additionalProperties": False,
+        },
+    },
+    "product_image_mode": {"type": "string", "enum": ["cutout", "photo"]},
+    "notes": {"type": "string"},
+}
+ROUND_SCHEMA = {
+    "type": "object", "properties": _ROUND_PROPS, "required": list(_ROUND_PROPS), "additionalProperties": False,
+}
+SUGGEST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "suggestions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"title": {"type": "string"}, "why": {"type": "string"}, "change_request": {"type": "string"}},
+                "required": ["title", "why", "change_request"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["suggestions"],
+    "additionalProperties": False,
+}
+
+
+def round_request_text(*, style: str, request: str, current: dict | None, violations: list[str] | None = None) -> str:
+    """The per-round user text. Includes the current revision so rounds are stateless."""
+    parts = [f"Template style: {style} ({STYLES[style]['label']})."]
+    if current:
+        parts.append("Current template:\n" + json.dumps(current, indent=1))
+    parts.append(f"Request: {request}")
+    if violations:
+        parts.append("Your previous answer broke the contract. Fix ALL of these and return the full html and css again:\n- "
+                     + "\n- ".join(violations))
+    return "\n\n".join(parts)
+
+
+SUGGEST_INSTRUCTION = (
+    "Critique the attached rendering and the current template as a senior ad designer. Propose 3 to 5 concrete improvements "
+    "(hierarchy, spacing, contrast, balance, premium feel). For each: a short title, why it helps, and a change_request written "
+    "as an instruction you could follow to apply it. Stay within the contract and the fixed field catalog."
+)

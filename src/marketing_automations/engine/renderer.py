@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from playwright.sync_api import Browser, Playwright, sync_playwright
@@ -24,6 +24,7 @@ class RenderReport:
     fit: list[FitResult]
     images: list[dict]
     fonts: list[dict]
+    contrast: list[dict] = field(default_factory=list)
 
 
 class Renderer:
@@ -49,13 +50,22 @@ class Renderer:
             self._pw.stop()
         self._browser = self._pw = None
 
-    def render(self, html_path: Path, png_path: Path, size: tuple[int, int]) -> RenderReport:
+    def render(
+        self, html_path: Path, png_path: Path, size: tuple[int, int], *, contrast: bool = False
+    ) -> RenderReport:
         assert self._browser is not None, "Renderer must be used as a context manager"
         width, height = size
         context = self._browser.new_context(
             viewport={"width": width, "height": height}, device_scale_factor=1
         )
         try:
+            # Only the tool's own file:// assets and data: URIs may load (ADR 0002 #1).
+            context.route(
+                "**/*",
+                lambda route: route.continue_()
+                if route.request.url.startswith(("file://", "data:", "about:"))
+                else route.abort(),
+            )
             page = context.new_page()
             page.set_default_timeout(_TIMEOUT_MS)
             page.goto(html_path.as_uri(), wait_until="load")
@@ -67,7 +77,8 @@ class Renderer:
             images = page.evaluate(_IMAGES_JS)
             fonts = page.evaluate(_FONTS_JS)
             page.screenshot(path=str(png_path), clip={"x": 0, "y": 0, "width": width, "height": height})
-            return RenderReport(fit=fit, images=images, fonts=fonts)
+            checks = page.evaluate("window.checkContrast()") if contrast else []
+            return RenderReport(fit=fit, images=images, fonts=fonts, contrast=checks)
         except Exception as exc:
             raise RenderError(f"Render failed: {exc}") from exc
         finally:

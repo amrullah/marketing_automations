@@ -1,29 +1,9 @@
-from pydantic import BaseModel, Field, field_validator
-
-
-class VariationIn(BaseModel):
-    headline: str = Field(max_length=80)
-    offer: str = Field(default="", max_length=60)
-    cta: str = Field(max_length=24)
-
-    @field_validator("headline", "offer", "cta")
-    @classmethod
-    def _strip(cls, v: str) -> str:
-        return v.strip()
-
-    @field_validator("headline", "cta")
-    @classmethod
-    def _required(cls, v: str) -> str:
-        if not v:
-            raise ValueError("must not be empty")
-        return v
+from pydantic import BaseModel
 
 
 class VariationOut(BaseModel):
     index: int
-    headline: str
-    offer: str
-    cta: str
+    values: dict[str, str]
     status: str
     issues: list[str]
     image_url: str | None
@@ -31,9 +11,31 @@ class VariationOut(BaseModel):
 
 class RunOut(BaseModel):
     id: str
-    client: str
-    template: str
+    brand: str
+    template_id: str
+    revision_id: str
     status: str
     created_at: str
-    product_image_url: str
+    product_image_url: str | None
     variations: list[VariationOut]
+
+
+class FieldOut(BaseModel):
+    key: str
+    label: str
+    kind: str
+    required: bool
+    max_chars: int
+
+
+class TemplateOut(BaseModel):
+    id: str
+    name: str
+    style: str
+    product_image_mode: str
+    fields: list[FieldOut]
+
+
+class BrandOut(BaseModel):
+    id: str
+    name: str

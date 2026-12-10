@@ -7,13 +7,19 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+  <nav class="topnav"><a href="/" class="active">Generate</a><a href="/builder">Template Builder</a></nav>
   <main>
-    <h1>Creative Generator <small>Wineskin · Minimal product showcase · 1080×1350</small></h1>
+    <h1>Creative Generator <small>1080×1350</small></h1>
 
     <form id="form">
-      <section>
-        <label for="image">Product image</label>
-        <input id="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+      <section class="pickers">
+        <div><label for="template">Template</label><select id="template" required></select></div>
+        <div><label for="brand">Brand</label><select id="brand" required></select></div>
+      </section>
+
+      <section id="image-section">
+        <label for="image">Product image <span id="image-hint" class="hint"></span></label>
+        <input id="image" type="file" accept="image/jpeg,image/png,image/webp">
         <img id="preview" alt="" hidden>
       </section>
 

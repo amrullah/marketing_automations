@@ -3,8 +3,10 @@
 from PIL import Image
 
 from marketing_automations.brand.loader import load_brand
+from marketing_automations.builder.compiler import CompileInput, compile_document
+from marketing_automations.builder.models import CANVAS_SIZE, TemplateSettings
+from marketing_automations.builder.seed import load_seed_parts
 from marketing_automations.engine.renderer import Renderer
-from marketing_automations.engine.templates import CANVAS_SIZE, TEMPLATE_ID, render_html
 from marketing_automations.engine.validation import validate_render
 
 
@@ -22,12 +24,13 @@ def test_api_generates_validated_variations(client, settings, product_png):
 
     resp = client.post(
         "/api/runs",
-        data={"client": "wineskin", "variations": json.dumps(variations)},
+        data={"brand": "wineskin", "template_id": "minimal_product", "variations": json.dumps(variations)},
         files={"product_image": ("wallet.png", product_png, "image/png")},
     )
     assert resp.status_code == 201, resp.text
     run = resp.json()
     assert run["status"] == "passed", run
+    assert run["template_id"] == "minimal_product" and run["revision_id"]
     assert len(run["variations"]) == 2
 
     for v in run["variations"]:
@@ -47,17 +50,12 @@ def test_overflowing_text_is_caught_by_validation(settings, product_png, tmp_pat
     product = tmp_path / "product.png"
     product.write_bytes(product_png)
     brand = load_brand("wineskin", settings.clients_dir)
-    html = render_html(
-        settings.templates_dir,
-        TEMPLATE_ID,
-        {
-            "brand": brand.template_context(),
-            "product_image_uri": product.as_uri(),
-            "headline": "absurdly long headline " * 30,
-            "offer": "ok",
-            "cta": "Shop Now",
-        },
-    )
+    seed = load_seed_parts()
+    html = compile_document(CompileInput(
+        html=seed["html"], css=seed["css"], settings=TemplateSettings.model_validate(seed["settings"]),
+        values={"headline": "absurdly long headline " * 30, "offer": "ok", "cta": "Shop Now"},
+        colors=brand.color_set(), product_image=product, logo=brand.logo_path, brand_fonts=brand.fonts,
+    ))
     html_path, png_path = tmp_path / "v.html", tmp_path / "v.png"
     html_path.write_text(html, encoding="utf-8")
 

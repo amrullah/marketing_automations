@@ -15,5 +15,13 @@ Some intended automations include:
 ## Folder structure
 src/ for code
 tests/ for unit and integration tests.
+docs/adrs for ADR
+docs/specs for requirement specs
+
+## Workflow
+- brainstorm to generate requirement spec.
+- Based on requirement spec, generate adr
+- based on requirement spec and and adr write code and tests.
 
 ## Instructions
+- Notify about a failing test. NEVER modify a test to make it pass without my explicit approval

@@ -1,0 +1,111 @@
+import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
+import { get, post, request, money, ApiError } from "./api.js";
+
+function NewTemplate({ meta, templates, onCreated }) {
+  const [method, setMethod] = useState("prompt");
+  const [style, setStyle] = useState("minimal_product");
+  const [name, setName] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [file, setFile] = useState(null);
+  const [fromId, setFromId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function create(e) {
+    e.preventDefault();
+    setError(""); setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("style", style);
+      if (name) fd.append("name", name);
+      if (method === "prompt") fd.append("prompt", prompt);
+      if (method === "reference") { if (!file) throw new ApiError("Choose a reference image."); fd.append("reference", file); fd.append("prompt", prompt); }
+      if (method === "existing") { if (!fromId) throw new ApiError("Choose a template to copy."); fd.append("from_template_id", fromId); }
+      const out = await request("POST", "/api/builder/templates", fd);
+      onCreated(out.template.id);
+    } catch (err) { setError(err.message + (err.detail?.violations ? "\n• " + err.detail.violations.join("\n• ") : "")); }
+    finally { setBusy(false); }
+  }
+
+  return html`<form class="panel" onSubmit=${create}>
+    <h2>New template</h2>
+    <div class="tabs">
+      ${[["prompt", "From a description"], ["reference", "From a reference ad"], ["existing", "From an existing template"]].map(([k, l]) =>
+        html`<button type="button" class=${method === k ? "tab on" : "tab"} onClick=${() => setMethod(k)}>${l}</button>`)}
+    </div>
+    ${method !== "existing" && html`<label>Style
+      <select value=${style} onChange=${(e) => setStyle(e.target.value)}>
+        ${meta.styles.map((s) => html`<option value=${s.id}>${s.label}</option>`)}
+      </select></label>`}
+    ${method === "reference" && html`<label>Reference ad image (JPEG, PNG or WEBP, up to 5 MB)
+      <input type="file" accept="image/jpeg,image/png,image/webp" onChange=${(e) => setFile(e.target.files[0])} /></label>
+      <p class="hint">Used as inspiration for layout and mood, not copied exactly.</p>`}
+    ${method !== "existing" && html`<label>${method === "prompt" ? "Describe the design" : "Anything to add? (optional)"}
+      <textarea rows="3" value=${prompt} onInput=${(e) => setPrompt(e.target.value)}
+        placeholder="e.g. A calm, premium look with the product centred and a soft shadow"></textarea></label>`}
+    ${method === "existing" && html`<label>Template to copy
+      <select value=${fromId} onChange=${(e) => setFromId(e.target.value)}>
+        <option value="">Choose…</option>
+        ${templates.map((t) => html`<option value=${t.id}>${t.name}</option>`)}
+      </select></label>`}
+    <label>Name (optional)<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
+    ${method !== "existing" && !meta.ai_configured && html`<p class="error">The AI isn't set up (no ANTHROPIC_API_KEY), so new designs can't be created. Copying works.</p>`}
+    <button disabled=${busy}>${busy ? "Designing… this can take up to a minute" : method === "existing" ? "Copy" : "Create first draft"}</button>
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+  </form>`;
+}
+
+function Costs() {
+  const [c, setC] = useState(null);
+  useEffect(() => { get("/api/builder/costs").then(setC).catch(() => {}); }, []);
+  if (!c || (!c.per_month.length && !c.per_template.length)) return null;
+  return html`<section class="panel"><h2>AI cost</h2>
+    <div class="two">
+      <div><h3>By month</h3><table>${c.per_month.map((m) => html`<tr><td>${m.month}</td><td>${m.calls} calls</td><td class="num">${money(m.cost_micro_usd)}</td></tr>`)}</table></div>
+      <div><h3>By template</h3><table>${c.per_template.map((t) => html`<tr><td>${t.name}</td><td>${t.calls} calls</td><td class="num">${money(t.cost_micro_usd)}</td></tr>`)}</table></div>
+    </div>
+    <p class="hint">Calculated from prices.toml, never estimated by the AI. Abandoned sessions are included.</p></section>`;
+}
+
+export function List({ meta, open }) {
+  const [templates, setTemplates] = useState([]);
+  const [error, setError] = useState("");
+  const load = () => get("/api/builder/templates").then(setTemplates).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
+
+  async function act(path, t) { try { await post(`/api/builder/templates/${t.id}/${path}`); load(); } catch (e) { setError(e.message); } }
+  async function duplicate(t) {
+    const fd = new FormData(); fd.append("from_template_id", t.id);
+    try { await request("POST", "/api/builder/templates", fd); load(); } catch (e) { setError(e.message); }
+  }
+  async function importFile(e) {
+    const f = e.target.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try { const t = await request("POST", "/api/builder/import", fd); open(t.id); } catch (err) { setError(err.message); }
+  }
+  const badge = (t) => t.status === "retired" ? ["Retired", "gray"] : t.status === "draft" ? ["Draft – not in generate form", "amber"]
+    : t.has_unpublished_changes ? ["Saved · unsaved changes", "amber"] : ["Saved", "green"];
+
+  return html`<main class="wide">
+    <h1>Template Builder <small>Create and tweak reusable templates. No code needed.</small></h1>
+    ${error && html`<p class="error" role="alert">${error}</p>`}
+    <${NewTemplate} meta=${meta} templates=${templates} onCreated=${open} />
+    <section class="panel"><div class="row-head"><h2>Templates</h2>
+      <label class="filebtn secondary">Import file<input type="file" accept=".zip" hidden onChange=${importFile} /></label></div>
+      <table class="templates">
+        <tr><th>Name</th><th>Status</th><th class="num">AI cost</th><th></th></tr>
+        ${templates.map((t) => { const [label, tone] = badge(t); return html`<tr class=${t.status === "retired" ? "dim" : ""}>
+          <td><a href=${`#/t/${t.id}`}>${t.name}</a></td>
+          <td><span class=${`pill ${tone}`}>${label}</span></td>
+          <td class="num">${money(t.cost_micro_usd)}</td>
+          <td class="actions">
+            <a href=${`#/t/${t.id}`}>Edit</a>
+            <button class="link" onClick=${() => duplicate(t)}>Duplicate</button>
+            <a href=${`/api/builder/templates/${t.id}/export`}>Export</a>
+            ${t.status === "retired" ? html`<button class="link" onClick=${() => act("unretire", t)}>Restore</button>`
+              : html`<button class="link" onClick=${() => act("retire", t)}>Retire</button>`}
+          </td></tr>`; })}
+      </table></section>
+    <${Costs} />
+  </main>`;
+}

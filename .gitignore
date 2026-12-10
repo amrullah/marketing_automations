@@ -222,6 +222,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+.vscode/
+
 # App runtime data (uploads, outputs, run history)
 data/
 

@@ -1,0 +1,11 @@
+{
+  "default_fonts": {"heading": "playfair-display", "body": "inter"},
+  "slots": {
+    "headline": {"font_role": "heading", "max_size": 104, "min_size": 48, "weight": 700, "line_height": 1.05, "letter_spacing": -0.01},
+    "offer": {"font_role": "body", "max_size": 44, "min_size": 24, "weight": 700, "line_height": 1.15},
+    "cta": {"font_role": "body", "max_size": 36, "min_size": 20, "weight": 700, "align": "center", "line_height": 1.5}
+  },
+  "product_image": {"position": "center", "scale": 1.0},
+  "logo": {"corner": "top_left", "height": 56, "margin": 72},
+  "hidden": []
+}

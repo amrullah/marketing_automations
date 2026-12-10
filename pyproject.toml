@@ -8,12 +8,16 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.19.0",
+    "beautifulsoup4>=4.15.0",
     "fastapi>=0.166.0",
     "jinja2>=3.1.6",
     "pillow>=13.0.0",
     "playwright>=1.65.3",
     "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
     "python-multipart>=0.0.34",
+    "tinycss2>=1.5.1",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -28,4 +32,10 @@ build-backend = "uv_build"
 dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not live'"
+markers = [
+    "live: calls the real Anthropic API and costs money; run only with `pytest -m live`",
 ]

@@ -1,113 +1,172 @@
 import json
 from pathlib import Path
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
-from ..brand.loader import BrandError, ClientNotFound
+from ..ai.backend import AIBackend, AnthropicBackend
+from ..costs.calls import CallLog
+from ..costs.pricing import PriceList
+from ..builder.service import BuilderService
+from .builder import build_router
+from ..brand.loader import BrandError, ClientNotFound, list_brands
+from ..builder.fields import CATALOG
+from ..builder.models import Manifest, TemplateSettings
 from ..engine.renderer import RenderError
-from ..engine.service import InvalidProductImage, VariationInput, create_run
-from ..settings import Settings
+from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable, create_run
+from ..engine.values import ValuesInvalid, form_fields
+from ..logging_config import setup_logging
+from ..settings import InvalidMediaUri, Settings
+from ..storage.database import Database
 from ..storage.db import RunRecord, RunRepository
-from .schemas import RunOut, VariationIn, VariationOut
+from ..storage.template_io import ensure_seed
+from ..storage.templates import TemplateRepository
+from .schemas import BrandOut, FieldOut, RunOut, TemplateOut, VariationOut
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_VARIATIONS = 3
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-_variations_adapter = TypeAdapter(list[VariationIn])
+# Only these media folders are served; the database and anything else under media_root never are.
+_PUBLIC_MEDIA = {"runs", "templates", "builder", "brands"}
 
 
-def _to_out(run: RunRecord) -> RunOut:
-    base = f"/files/{run.id}"
+def _to_out(run: RunRecord, settings: Settings) -> RunOut:
+    url = lambda uri: settings.media_url(uri) if uri else None  # noqa: E731
     return RunOut(
-        id=run.id,
-        client=run.client,
-        template=run.template,
-        status=run.status,
-        created_at=run.created_at,
-        product_image_url=f"{base}/{run.product_image}",
+        id=run.id, brand=run.client, template_id=run.template_id, revision_id=run.revision_id,
+        status=run.status, created_at=run.created_at, product_image_url=url(run.product_image),
         variations=[
-            VariationOut(
-                index=v.idx,
-                headline=v.headline,
-                offer=v.offer,
-                cta=v.cta,
-                status=v.status,
-                issues=v.issues,
-                image_url=f"{base}/{v.image}" if v.image else None,
-            )
+            VariationOut(index=v.idx, values=v.values, status=v.status, issues=v.issues, image_url=url(v.image))
             for v in run.variations
         ],
     )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _default_backend() -> AIBackend | None:
+    """The real AI backend, or None when no credentials exist (controls, previews and saving still work)."""
+    try:
+        backend = AnthropicBackend()
+    except Exception:
+        return None
+    client = backend.client
+    has_profile = (Path.home() / ".config" / "anthropic").is_dir()  # `ant auth login` credentials
+    if not (client.api_key or client.auth_token or has_profile):
+        return None
+    return backend
+
+
+def create_app(settings: Settings | None = None, backend: AIBackend | None = None, use_default_backend: bool = True) -> FastAPI:
     settings = settings or Settings.default()
     settings.runs_dir.mkdir(parents=True, exist_ok=True)
-    repo = RunRepository(settings.db_path)
+    db = Database(settings.db_path)
+    repo = RunRepository(db)
+    templates = TemplateRepository(db)
+    ensure_seed(templates)
+    calls = CallLog(db)
+    if backend is None and use_default_backend:
+        backend = _default_backend()
+    prices = PriceList.load(settings.prices_path) if settings.prices_path.is_file() else PriceList({})
+    builder = BuilderService(settings, templates, calls, prices, backend)
 
-    app = FastAPI(title="Creative Pattern Library PoC")
-    app.state.settings = settings
+    app = FastAPI(title="Creative Generator")
+    app.state.settings, app.state.db, app.state.templates = settings, db, templates
+    app.state.builder = builder
+    app.include_router(build_router(settings, templates, calls, builder))
+
+    @app.get("/api/templates", response_model=list[TemplateOut])
+    def list_templates() -> list[TemplateOut]:
+        """Templates the generate form can use: active, published revision only."""
+        out = []
+        for t in templates.list(status="active"):
+            rev = templates.published(t.id)
+            if rev is None:
+                continue
+            manifest, tset = Manifest.model_validate(rev.manifest), TemplateSettings.model_validate(rev.settings)
+            out.append(TemplateOut(
+                id=t.id, name=t.name, style=t.style, product_image_mode=manifest.product_image_mode,
+                fields=[FieldOut(**f.__dict__) for f in form_fields(manifest, tset)],
+            ))
+        return out
+
+    @app.get("/api/brands", response_model=list[BrandOut])
+    def brands() -> list[BrandOut]:
+        return [BrandOut(id=i, name=n) for i, n in list_brands(settings.clients_dir)]
 
     @app.post("/api/runs", response_model=RunOut, status_code=201)
     def post_run(
-        client: str = Form("wineskin"),
-        variations: str = Form(..., description="JSON list of {headline, offer, cta}"),
-        product_image: UploadFile = File(...),
+        brand: str = Form("wineskin"),
+        template_id: str = Form("minimal_product"),
+        variations: str = Form(..., description="JSON list of {field: value} objects"),
+        product_image: UploadFile | None = File(None),
     ) -> RunOut:
         try:
-            parsed = _variations_adapter.validate_json(variations)
-        except ValidationError as exc:
-            raise HTTPException(422, detail=json.loads(exc.json())) from exc
+            parsed = json.loads(variations)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(422, detail="variations must be valid JSON") from exc
+        if not isinstance(parsed, list) or not all(isinstance(v, dict) for v in parsed):
+            raise HTTPException(422, detail="variations must be a list of objects")
         if not 1 <= len(parsed) <= MAX_VARIATIONS:
             raise HTTPException(422, detail=f"Provide 1 to {MAX_VARIATIONS} variations")
 
-        data = product_image.file.read(MAX_UPLOAD_BYTES + 1)
-        if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(413, detail="Product image is larger than 15 MB")
+        data = None
+        if product_image is not None and product_image.filename:
+            data = product_image.file.read(MAX_UPLOAD_BYTES + 1)
+            if len(data) > MAX_UPLOAD_BYTES:
+                raise HTTPException(413, detail="Product image is larger than 15 MB")
 
         try:
-            run = create_run(
-                settings,
-                repo,
-                client,
-                data,
-                [VariationInput(v.headline, v.offer, v.cta) for v in parsed],
-            )
-        except ClientNotFound as exc:
+            run = create_run(settings, repo, templates, brand, template_id, data, parsed)
+        except (ClientNotFound, TemplateNotAvailable) as exc:
             raise HTTPException(404, detail=str(exc)) from exc
-        except InvalidProductImage as exc:
+        except ValuesInvalid as exc:
+            raise HTTPException(422, detail=exc.errors) from exc
+        except (InvalidProductImage, ProductImageMissing) as exc:
             raise HTTPException(422, detail=str(exc)) from exc
-        except BrandError as exc:
+        except (BrandError, RenderError) as exc:
             raise HTTPException(500, detail=str(exc)) from exc
-        except RenderError as exc:
-            raise HTTPException(500, detail=str(exc)) from exc
-        return _to_out(run)
+        return _to_out(run, settings)
 
     @app.get("/api/runs", response_model=list[RunOut])
     def list_runs() -> list[RunOut]:
-        return [_to_out(r) for r in repo.list()]
+        return [_to_out(r, settings) for r in repo.list()]
 
     @app.get("/api/runs/{run_id}", response_model=RunOut)
     def get_run(run_id: str) -> RunOut:
         run = repo.get(run_id)
         if run is None:
             raise HTTPException(404, detail="Run not found")
-        return _to_out(run)
+        return _to_out(run, settings)
 
-    # Generated images and uploads. Only run folders are exposed, never the DB.
-    app.mount("/files", StaticFiles(directory=settings.runs_dir), name="files")
+    @app.get("/media/{uri:path}", include_in_schema=False)
+    def media(uri: str) -> FileResponse:
+        if uri.split("/")[0] not in _PUBLIC_MEDIA:
+            raise HTTPException(404)
+        try:
+            path = settings.media_path(uri).resolve()
+        except InvalidMediaUri:
+            raise HTTPException(404) from None
+        if settings.media_root.resolve() not in path.parents or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path)
+
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(_STATIC_DIR / "index.html")
 
+    @app.get("/builder", include_in_schema=False)
+    def builder_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "builder.html")
+
     return app
 
 
 def get_app() -> FastAPI:
-    """uvicorn factory entry point."""
+    """uvicorn factory entry point. Reads secrets such as ANTHROPIC_API_KEY from <project>/.env."""
+    load_dotenv(Settings.default().root / ".env")  # real environment variables win over the file
+    setup_logging()  # after .env, so LOG_LEVEL can live there
     return create_app()

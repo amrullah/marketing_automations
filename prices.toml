@@ -1,0 +1,40 @@
+# Owner-maintained price list: USD per million tokens, per model.
+# When a provider changes prices, edit the values and bump effective_from.
+# An AI call is refused if its model (or its configured fallback model) has no entry here (ADR 0002 #10).
+#
+# input/output/cache_read for opus-5-5 and sonnet-5-5 come from the published price table (2026-11).
+# cache_write_5m = 1.25 x input and cache_write_1h = 2 x input (the documented ratios).
+# The fallback models (opus-4-8, sonnet-5) are filled the same way, with cache_read = 0.1 x input
+# where no figure was published. VERIFY every line against the provider's pricing page.
+
+[models."claude-opus-5-5"]
+effective_from = "2026-12-01"
+input = 4.00
+output = 20.00
+cache_write_5m = 5.00
+cache_write_1h = 8.00
+cache_read = 0.20
+
+[models."claude-sonnet-5-5"]
+effective_from = "2026-12-01"
+input = 2.00
+output = 10.00
+cache_write_5m = 2.50
+cache_write_1h = 4.00
+cache_read = 0.10
+
+[models."claude-opus-4-8"]
+effective_from = "2026-12-01"
+input = 5.00
+output = 25.00
+cache_write_5m = 6.25
+cache_write_1h = 10.00
+cache_read = 0.50
+
+[models."claude-sonnet-5"]
+effective_from = "2026-12-01"
+input = 2.00
+output = 10.00
+cache_write_5m = 2.50
+cache_write_1h = 4.00
+cache_read = 0.20

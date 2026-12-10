@@ -1,0 +1,31 @@
+main.wide, main.editor { max-width: 1280px; margin: 0 auto; padding: 20px 16px 64px; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+.panel h2, .panel h3 { margin: 0 0 10px; } h3 { font-size: 15px; } h3 small { font-weight: 400; color: var(--muted); }
+textarea, select, input[type=number], input[type=text], input[type=file] { width: 100%; padding: 7px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: #fff; }
+label { margin: 8px 0 0; font-weight: 600; font-size: 13px; } label.inline { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; margin-right: 12px; }
+label.inline select { width: auto; } fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0; padding: 8px 10px; } legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+.range { display: block; } .range input { width: 100%; } output { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; } .busy { background: #fff7e0; padding: 8px 12px; border-radius: 6px; }
+.tabs, .palettes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.tab { background: #fff; color: var(--accent); border: 1px solid var(--line); padding: 5px 12px; border-radius: 16px; text-transform: capitalize; }
+.tab.on { background: var(--accent); color: #fff; }
+button.link { background: none; color: var(--accent); padding: 0; text-decoration: underline; } button.link:disabled { color: var(--muted); }
+a.btnlink, .filebtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--accent); cursor: pointer; font-weight: 400; }
+.pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 10px; color: #fff; vertical-align: middle; }
+.pill.green { background: var(--ok); } .pill.amber { background: #b26a00; } .pill.gray { background: #888; } .pill.red { background: var(--bad); }
+table { border-collapse: collapse; width: 100%; } td, th { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; } .num { text-align: right; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 12px; justify-content: flex-end; } .dim { opacity: .55; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.cols { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(420px, 1.3fr); gap: 20px; align-items: start; } .right { position: sticky; top: 8px; }
+.edhead { margin-bottom: 12px; } .edhead h1 { display: inline-block; margin: 6px 12px 6px 0; } .edactions { display: inline-flex; gap: 8px; } .cost { color: var(--muted); font-size: 13px; }
+.chatlog { max-height: 220px; overflow: auto; margin-bottom: 8px; } .msg { padding: 6px 10px; border-radius: 8px; margin: 4px 0; background: #f3f3f3; } .msg.user { background: #efe6dd; }
+.chatform { display: flex; gap: 8px; } .suggestion { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; } .suggestion button { margin-right: 6px; }
+.history { padding-left: 18px; max-height: 240px; overflow: auto; } .history .current { font-weight: 700; } .note { color: var(--muted); font-size: 12px; }
+.frame { position: relative; overflow: hidden; border: 1px solid var(--line); background: #eee; } .frame iframe { border: 0; position: absolute; top: 0; left: 0; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, 190px); gap: 10px; } figure { margin: 0; } figcaption { font-size: 12px; text-align: center; color: var(--muted); text-transform: capitalize; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; } .shots img { width: 100%; border: 1px solid var(--line); }
+.warn { color: #8a5a00; } .savebar { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; } .savebar label { flex: 1 1 200px; } .savebar .hint { flex-basis: 100%; }
+details { margin: 6px 0; } summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 900px) { .cols, .two { grid-template-columns: 1fr; } .right { position: static; } }
+
+.edhead > a:first-child { display: block; margin-bottom: 4px; }

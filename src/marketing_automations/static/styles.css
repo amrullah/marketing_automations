@@ -30,3 +30,6 @@ button.secondary { background: none; color: var(--accent); border: 1px solid var
 #history li { padding: 6px 0; border-bottom: 1px solid var(--line); }
 #history button { background: none; color: var(--accent); padding: 0; text-decoration: underline; }
 @media (max-width: 640px) { .variation { grid-template-columns: 1fr; } }
+
+.topnav { display: flex; gap: 16px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+.topnav a { color: var(--muted); text-decoration: none; font-weight: 600; } .topnav a.active { color: var(--accent); }

@@ -1,112 +1,117 @@
-"""Orchestrates one generation run: validate input, render each variation, validate, persist."""
+"""Orchestrates one generation run: validate against the template manifest, compile, render, check, persist.
 
-import io
+Deterministic: no AI calls happen here (ADR 0001/0002).
+"""
+
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from PIL import Image, UnidentifiedImageError
-
+from ..ai.images import InvalidImage, check_image
 from ..brand.loader import load_brand
+from ..builder.compiler import CompileInput, compile_document
+from ..builder.fields import CATALOG
+from ..builder.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..settings import Settings
 from ..storage.db import RunRecord, RunRepository, VariationRecord
+from ..storage.templates import TemplateRepository
 from .renderer import Renderer, RenderError
-from .templates import CANVAS_SIZE, TEMPLATE_ID, render_html
 from .validation import validate_render
+from .values import validate_values
 
-_EXT_BY_FORMAT = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 
-
-class InvalidProductImage(Exception):
+class InvalidProductImage(InvalidImage):
     pass
 
 
-@dataclass(frozen=True)
-class VariationInput:
-    headline: str
-    offer: str
-    cta: str
+class TemplateNotAvailable(Exception):
+    """The template does not exist, is retired, or has never been saved."""
+
+
+class ProductImageMissing(Exception):
+    pass
 
 
 def check_product_image(data: bytes) -> str:
-    """Confirm the upload is a real JPEG/PNG/WEBP image; return its file extension."""
     try:
-        with Image.open(io.BytesIO(data)) as img:
-            img.verify()
-            fmt = img.format
-    except (UnidentifiedImageError, OSError) as exc:
-        raise InvalidProductImage("The uploaded file is not a readable image") from exc
-    if fmt not in _EXT_BY_FORMAT:
-        raise InvalidProductImage("Product image must be a JPEG, PNG or WEBP file")
-    return _EXT_BY_FORMAT[fmt]
+        return check_image(data)
+    except InvalidImage as exc:
+        raise InvalidProductImage(str(exc)) from exc
 
 
 def create_run(
     settings: Settings,
     repo: RunRepository,
-    client_id: str,
-    image_bytes: bytes,
-    variations: list[VariationInput],
+    templates: TemplateRepository,
+    brand_id: str,
+    template_id: str,
+    image_bytes: bytes | None,
+    variations: list[dict],
 ) -> RunRecord:
-    brand = load_brand(client_id, settings.clients_dir)  # raises BrandError / ClientNotFound
-    ext = check_product_image(image_bytes)
+    # Generation always uses the published revision, so a half-finished edit is never used.
+    if not templates.exists(template_id):
+        raise TemplateNotAvailable(f"Template '{template_id}' not found")
+    tpl = templates.get(template_id)
+    revision = templates.published(template_id)
+    if tpl.status != "active" or revision is None:
+        raise TemplateNotAvailable(f"Template '{tpl.name}' is not available for generation")
+    manifest = Manifest.model_validate(revision.manifest)
+    tsettings = TemplateSettings.model_validate(revision.settings)
+
+    brand = load_brand(brand_id, settings.clients_dir)  # raises BrandError / ClientNotFound
+    clean = [validate_values(manifest, tsettings, v) for v in variations]  # raises ValuesInvalid
+
+    wants_image = manifest.field("product_image") is not None and "product_image" not in tsettings.hidden
+    ext = None
+    if wants_image:
+        if image_bytes is None:
+            raise ProductImageMissing("This template needs a product image")
+        ext = check_product_image(image_bytes)
 
     created = datetime.now(timezone.utc)
     run_id = f"{created:%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
-    run_dir = settings.runs_dir / run_id
-    run_dir.mkdir(parents=True)
-    product_name = f"product{ext}"
-    product_path = run_dir / product_name
-    product_path.write_bytes(image_bytes)
+    run_uri = f"runs/{run_id}"
+    settings.media_path(run_uri).mkdir(parents=True)
+    product_uri = None
+    if ext:
+        product_uri = f"{run_uri}/product{ext}"
+        settings.media_path(product_uri).write_bytes(image_bytes)
 
+    colors = brand.color_set()
     records: list[VariationRecord] = []
     with Renderer() as renderer:
-        for idx, variation in enumerate(variations, start=1):
-            html_path = run_dir / f"variation_{idx}.html"
-            png_name = f"variation_{idx}.png"
-            png_path = run_dir / png_name
-            html = render_html(
-                settings.templates_dir,
-                TEMPLATE_ID,
-                {
-                    "brand": brand.template_context(),
-                    "product_image_uri": product_path.as_uri(),
-                    "headline": variation.headline,
-                    "offer": variation.offer,
-                    "cta": variation.cta,
-                },
-            )
+        for idx, values in enumerate(clean, start=1):
+            html = compile_document(CompileInput(
+                html=revision.html, css=revision.css, settings=tsettings, values=values, colors=colors,
+                product_image=settings.media_path(product_uri) if product_uri else None,
+                logo=brand.logo_path, brand_fonts=brand.fonts,
+            ))
+            html_path = settings.media_path(f"{run_uri}/variation_{idx}.html")
+            png_uri = f"{run_uri}/variation_{idx}.png"
             html_path.write_text(html, encoding="utf-8")
-
             try:
-                report = renderer.render(html_path, png_path, CANVAS_SIZE)
-                issues = validate_render(report, png_path, CANVAS_SIZE)
-                image = png_name
+                report = renderer.render(html_path, settings.media_path(png_uri), CANVAS_SIZE)
+                issues = validate_render(report, settings.media_path(png_uri), CANVAS_SIZE)
+                issues = _name_brand_fonts(issues, brand.fonts)
+                image = png_uri
             except RenderError as exc:
                 issues, image = [str(exc)], None
-
-            records.append(
-                VariationRecord(
-                    idx=idx,
-                    headline=variation.headline,
-                    offer=variation.offer,
-                    cta=variation.cta,
-                    status="failed" if issues else "passed",
-                    issues=issues,
-                    image=image,
-                )
-            )
+            records.append(VariationRecord(idx, values, "failed" if issues else "passed", issues, image))
 
     passed = sum(r.status == "passed" for r in records)
     status = "passed" if passed == len(records) else ("failed" if passed == 0 else "partial")
-    run = RunRecord(
-        id=run_id,
-        client=client_id,
-        template=TEMPLATE_ID,
-        status=status,
-        product_image=product_name,
-        created_at=created.isoformat(),
-        variations=records,
-    )
+    run = RunRecord(run_id, brand_id, template_id, revision.id, status, product_uri, created.isoformat(), records)
     repo.save(run)
     return run
+
+
+def _name_brand_fonts(issues: list[str], brand_fonts: dict) -> list[str]:
+    """A brand font that makes text overflow fails the variation, and the reason names the font."""
+    if not brand_fonts:
+        return issues
+    names = ", ".join(sorted({f.family for f in brand_fonts.values()}))
+    return [
+        f"{i} (the brand font {names} may be wider than the template's default font)"
+        if "does not fit" in i else i
+        for i in issues
+    ]

@@ -1,0 +1,287 @@
+"""Template Builder HTTP API. Thin: all logic lives in builder.service."""
+
+import logging
+from dataclasses import asdict
+from typing import Literal
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
+
+from ..ai.backend import AIError, AIRefused
+from ..ai.images import MAX_UPLOAD_BYTES, InvalidImage, check_image
+from ..brand.loader import BrandError, ClientNotFound, list_brands
+from ..builder import fonts
+from ..builder.colors import PRESET_PALETTES
+from ..builder.fields import CATALOG, STYLES
+from ..builder.models import LOGO_CORNERS, POSITION_PRESETS
+from ..builder.service import BuilderError, BuilderService, RoundRejected, StressFailed
+from ..costs.calls import CallLog
+from ..costs.pricing import MissingPrice
+from ..engine.renderer import RenderError
+from ..settings import Settings
+from ..storage.template_io import ImportError_, export_template, import_template
+from ..storage.templates import NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
+
+
+log = logging.getLogger(__name__)
+
+
+class ChatIn(BaseModel):
+    message: str
+    history: list[dict] = []
+
+
+class ControlsIn(BaseModel):
+    settings: dict | None = None
+    max_chars: dict[str, int] | None = None
+    product_image_mode: Literal["cutout", "photo"] | None = None
+
+
+class PreviewIn(BaseModel):
+    palette: str | None = "light"
+    brand: str | None = None
+    mode: Literal["short", "long", "max"] = "long"
+    values: dict[str, str] = {}
+    product_uri: str | None = None
+    settings: dict | None = None
+
+
+def _rev(r: Revision) -> dict:
+    return {"id": r.id, "parent_id": r.parent_id, "source": r.source, "note": r.note, "created_at": r.created_at}
+
+
+def _tpl(t: Template, cost: int = 0) -> dict:
+    d = asdict(t)
+    d["has_unpublished_changes"] = t.has_unpublished_changes
+    d["cost_micro_usd"] = cost
+    return d
+
+
+def build_router(settings: Settings, templates: TemplateRepository, calls: CallLog, svc: BuilderService) -> APIRouter:
+    r = APIRouter(prefix="/api/builder")
+
+    def guarded(fn):
+        """Run a service call and translate its errors into HTTP responses a non-technical user can read.
+
+        Every translated error is logged. Server-side failures (5xx, AI service errors) log the full traceback
+        including the original exception chain, because the HTTP response only carries a friendly message.
+        """
+        try:
+            return fn()
+        except TemplateNotFound as exc:
+            status, detail, trace = 404, "Template not found", False
+            err = exc
+        except StressFailed as exc:
+            status, detail, trace = 422, {"message": str(exc), "stress": _stress(exc.result, None)}, False
+            err = exc
+        except RoundRejected as exc:
+            status, detail, trace = 422, {"message": str(exc), "violations": exc.violations}, False
+            err = exc
+        except MissingPrice as exc:
+            status, detail, trace = 409, str(exc), False
+            err = exc
+        except AIRefused as exc:
+            status, detail, trace = 422, str(exc), False
+            err = exc
+        except AIError as exc:
+            status, detail, trace = 502, str(exc), True
+            err = exc
+        except (BuilderError, InvalidImage, ImportError_) as exc:
+            status, detail, trace = 422, str(exc), False
+            err = exc
+        except NothingToUndo as exc:
+            status, detail, trace = 409, str(exc), False
+            err = exc
+        except ClientNotFound as exc:
+            status, detail, trace = 404, str(exc), False
+            err = exc
+        except (BrandError, RenderError) as exc:
+            status, detail, trace = 500, str(exc), True
+            err = exc
+        log.log(logging.ERROR if trace else logging.WARNING, "Builder request failed -> HTTP %s: %s: %s",
+                status, type(err).__name__, err, exc_info=err if trace else None)
+        raise HTTPException(status, detail=detail) from err
+
+    def _stress(result, folder) -> dict:
+        return {
+            "passed": result.passed, "fit_issues": result.fit_issues, "contrast_warnings": result.contrast_warnings,
+            "contrast_unknown": result.contrast_unknown,
+            "shots": [{"label": s.label, "url": settings.media_url(f"{folder}/{s.png.name}")} for s in result.shots]
+            if folder else [],
+        }
+
+    def _outcome(o) -> dict:
+        return {"template": _tpl(o.template, o.total_cost_micro_usd), "revision": _rev(o.revision),
+                "notes": o.notes, "round_cost_micro_usd": o.round_cost_micro_usd,
+                "total_cost_micro_usd": o.total_cost_micro_usd}
+
+    def _state(tid: str) -> dict:
+        t, head = templates.get(tid), templates.head(tid)
+        pub = templates.published(tid)
+        return {
+            "template": _tpl(t, calls.total_for_template(tid)),
+            "head": {**_rev(head), "html": head.html, "css": head.css, "settings": head.settings,
+                     "manifest": head.manifest},
+            "published_revision_id": pub.id if pub else None,
+            "history": [_rev(x) for x in templates.history(tid)],
+            "calls": calls.for_template(tid),
+            "reference_url": settings.media_url(t.reference_thumb_uri) if t.reference_thumb_uri else None,
+        }
+
+    @r.get("/meta")
+    def meta() -> dict:
+        return {
+            "ai_configured": svc.backend is not None,
+            "styles": [{"id": k, "label": v["label"], "fields": v["fields"]} for k, v in STYLES.items()],
+            "palettes": list(PRESET_PALETTES),
+            "fonts": [asdict(f) for f in fonts.catalog().values()],
+            "fields": [{"key": k, "label": f.label, "kind": f.kind, "max_chars": f.max_chars,
+                        "default_max": f.default_max} for k, f in CATALOG.items()],
+            "positions": list(POSITION_PRESETS), "logo_corners": list(LOGO_CORNERS),
+            "brands": [{"id": i, "name": n} for i, n in list_brands(settings.clients_dir)],
+        }
+
+    @r.get("/templates")
+    def list_templates() -> list[dict]:
+        return [_tpl(t, calls.total_for_template(t.id)) for t in templates.list()]
+
+    @r.post("/templates", status_code=201)
+    def create(
+        style: str = Form("minimal_product"), name: str | None = Form(None), prompt: str = Form(""),
+        from_template_id: str | None = Form(None), reference: UploadFile | None = File(None),
+    ) -> dict:
+        data = None
+        if reference is not None and reference.filename:
+            data = reference.file.read(MAX_UPLOAD_BYTES + 1)
+            if len(data) > MAX_UPLOAD_BYTES:
+                raise HTTPException(413, detail="The reference image is larger than 5 MB")
+        return guarded(lambda: _outcome(svc.create(style=style, name=name or None, prompt=prompt, reference=data,
+                                                   from_template_id=from_template_id or None)))
+
+    @r.post("/import", status_code=201)
+    def import_(file: UploadFile = File(...)) -> dict:
+        data = file.file.read(30 * 1024 * 1024 + 1)
+        return guarded(lambda: _tpl(import_template(templates, settings, data)))
+
+    @r.get("/templates/{tid}")
+    def state(tid: str) -> dict:
+        return guarded(lambda: _state(tid))
+
+    @r.post("/templates/{tid}/chat")
+    def chat(tid: str, body: ChatIn) -> dict:
+        return guarded(lambda: _outcome(svc.edit(tid, body.message, body.history)))
+
+    @r.post("/templates/{tid}/suggest")
+    def suggest(tid: str) -> dict:
+        def run():
+            items, cost = svc.suggest(tid)
+            return {"suggestions": items, "round_cost_micro_usd": cost,
+                    "total_cost_micro_usd": calls.total_for_template(tid)}
+        return guarded(run)
+
+    class Accept(BaseModel):
+        change_request: str
+
+    @r.post("/templates/{tid}/accept")
+    def accept(tid: str, body: Accept) -> dict:
+        return guarded(lambda: _outcome(svc.accept_suggestion(tid, body.change_request)))
+
+    @r.put("/templates/{tid}/controls")
+    def controls(tid: str, body: ControlsIn) -> dict:
+        def run():
+            svc.apply_controls(tid, settings=body.settings, max_chars=body.max_chars,
+                               product_image_mode=body.product_image_mode)
+            return _state(tid)
+        return guarded(run)
+
+    @r.post("/templates/{tid}/undo")
+    def undo(tid: str) -> dict:
+        def run():
+            templates.undo(tid)
+            return _state(tid)
+        return guarded(run)
+
+    class Goto(BaseModel):
+        revision_id: str
+
+    @r.post("/templates/{tid}/goto")
+    def goto(tid: str, body: Goto) -> dict:
+        def run():
+            templates.go_to(tid, body.revision_id)
+            return _state(tid)
+        return guarded(run)
+
+    @r.post("/templates/{tid}/preview", response_class=HTMLResponse)
+    def preview(tid: str, body: PreviewIn) -> HTMLResponse:
+        html = guarded(lambda: svc.preview_html(tid, palette=body.palette, brand_id=body.brand, mode=body.mode,
+                                                values=body.values, product_uri=body.product_uri,
+                                                settings=body.settings))
+        return HTMLResponse(html)
+
+    @r.post("/templates/{tid}/sample-image")
+    def sample_image(tid: str, file: UploadFile = File(...)) -> dict:
+        data = file.file.read(MAX_UPLOAD_BYTES + 1)
+
+        def run():
+            ext = check_image(data)
+            uri = f"builder/uploads/{tid}{ext}"
+            path = settings.media_path(uri)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            return {"uri": uri, "url": settings.media_url(uri)}
+        templates.get(tid)
+        return guarded(run)
+
+    @r.post("/templates/{tid}/checks")
+    def checks(tid: str) -> dict:
+        def run():
+            result, folder = svc.run_checks(tid)
+            return _stress(result, folder)
+        return guarded(run)
+
+    class SaveIn(BaseModel):
+        name: str | None = None
+
+    @r.post("/templates/{tid}/save")
+    def save(tid: str, body: SaveIn) -> dict:
+        def run():
+            try:
+                tpl, result = svc.save(tid, body.name)
+            except StressFailed as exc:
+                _, folder = None, f"builder/stress/{tid}"
+                raise HTTPException(422, detail={"message": str(exc), "stress": _stress(exc.result, folder)}) from exc
+            return {"template": _tpl(tpl, calls.total_for_template(tid)),
+                    "stress": _stress(result, f"builder/stress/{tid}")}
+        return guarded(run)
+
+    class RenameIn(BaseModel):
+        name: str
+
+    @r.post("/templates/{tid}/rename")
+    def rename(tid: str, body: RenameIn) -> dict:
+        if not body.name.strip():
+            raise HTTPException(422, detail="Give the template a name.")
+        return guarded(lambda: _tpl(templates.rename(tid, body.name.strip())))
+
+    @r.post("/templates/{tid}/retire")
+    def retire(tid: str) -> dict:
+        return guarded(lambda: _tpl(templates.retire(tid)))
+
+    @r.post("/templates/{tid}/unretire")
+    def unretire(tid: str) -> dict:
+        return guarded(lambda: _tpl(templates.unretire(tid)))
+
+    @r.get("/templates/{tid}/export")
+    def export(tid: str) -> Response:
+        data = guarded(lambda: export_template(templates, settings, tid))
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="template-{tid}.zip"'})
+
+    @r.get("/costs")
+    def costs() -> dict:
+        names = {t.id: t.name for t in templates.list()}
+        per_t = [{**row, "name": names.get(row["template_id"], "(never created)")} for row in calls.per_template()]
+        return {"per_template": per_t, "per_month": calls.per_month()}
+
+    return r

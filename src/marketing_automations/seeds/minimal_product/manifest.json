@@ -1,0 +1,11 @@
+{
+  "name": "Minimal product showcase",
+  "style": "minimal_product",
+  "fields": [
+    {"key": "product_image", "required": true, "max_chars": 0},
+    {"key": "headline", "required": true, "max_chars": 80},
+    {"key": "offer", "required": false, "max_chars": 60},
+    {"key": "cta", "required": true, "max_chars": 24}
+  ],
+  "product_image_mode": "cutout"
+}

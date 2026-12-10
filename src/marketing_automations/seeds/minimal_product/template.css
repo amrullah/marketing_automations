@@ -4,34 +4,29 @@ html, body { margin: 0; padding: 0; width: 1080px; height: 1350px; overflow: hid
 .canvas {
   width: 1080px;
   height: 1350px;
-  padding: 72px 80px;
+  padding: 152px 80px 72px;
   display: flex;
   flex-direction: column;
   gap: 24px;
-  background: var(--background);
-  color: var(--text);
-  font-family: var(--body-font);
-  font-weight: var(--body-weight);
+  position: relative;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
 }
 
-.logo { height: 56px; display: flex; align-items: center; }
-.logo img { height: 56px; width: auto; display: block; }
+.logo { position: absolute; top: 72px; left: 72px; height: 56px; width: auto; display: block; }
 
 .headline {
   width: 920px;
   height: 280px;
   flex: none;
-  font-family: var(--heading-font);
-  font-weight: var(--heading-weight);
-  line-height: 1.05;
-  letter-spacing: -0.01em;
   overflow-wrap: break-word;
 }
 
 .hero {
   flex: 1;
   min-height: 0;
-  background: var(--surface);
+  background: var(--color-surface);
   border-radius: 32px;
   display: flex;
   align-items: center;
@@ -42,7 +37,7 @@ html, body { margin: 0; padding: 0; width: 1080px; height: 1350px; overflow: hid
   max-width: 88%;
   max-height: 88%;
   object-fit: contain;
-  filter: drop-shadow(0 24px 32px rgba(43, 27, 18, 0.25));
+  filter: drop-shadow(0 24px 32px rgba(0, 0, 0, 0.25));
 }
 
 .footer {
@@ -54,15 +49,7 @@ html, body { margin: 0; padding: 0; width: 1080px; height: 1350px; overflow: hid
   gap: 32px;
 }
 
-.offer {
-  width: 480px;
-  height: 120px;
-  display: flex;
-  align-items: center;
-  line-height: 1.15;
-  color: var(--accent);
-  font-weight: 700;
-}
+.offer { width: 480px; height: 120px; display: flex; align-items: center; color: var(--color-accent); }
 .offer-text { width: 480px; max-height: 120px; }
 
 .cta {
@@ -70,11 +57,11 @@ html, body { margin: 0; padding: 0; width: 1080px; height: 1350px; overflow: hid
   height: 96px;
   flex: none;
   border-radius: 48px;
-  background: var(--cta-background);
-  color: var(--cta-text);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0 32px;
 }
-.cta-text { width: 336px; height: 56px; line-height: 56px; text-align: center; white-space: nowrap; font-weight: 700; }
+.cta-text { width: 336px; height: 56px; line-height: 56px; white-space: nowrap; }
