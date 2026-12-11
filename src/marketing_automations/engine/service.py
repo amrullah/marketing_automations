@@ -8,11 +8,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ..ai.images import InvalidImage, check_image
-from ..brand.loader import load_brand
+from ..brand.resolve import load_brand
 from ..builder.compiler import CompileInput, compile_document
 from ..builder.fields import CATALOG
 from ..builder.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..settings import Settings
+from ..storage.brands import BrandRepository
 from ..storage.db import RunRecord, RunRepository, VariationRecord
 from ..storage.templates import TemplateRepository
 from .renderer import Renderer, RenderError
@@ -43,6 +44,7 @@ def create_run(
     settings: Settings,
     repo: RunRepository,
     templates: TemplateRepository,
+    brands: BrandRepository,
     brand_id: str,
     template_id: str,
     image_bytes: bytes | None,
@@ -58,7 +60,7 @@ def create_run(
     manifest = Manifest.model_validate(revision.manifest)
     tsettings = TemplateSettings.model_validate(revision.settings)
 
-    brand = load_brand(brand_id, settings.clients_dir)  # raises BrandError / ClientNotFound
+    brand = load_brand(brands, settings, brand_id)  # current revision; raises BrandError / BrandNotAvailable
     clean = [validate_values(manifest, tsettings, v) for v in variations]  # raises ValuesInvalid
 
     wants_image = manifest.field("product_image") is not None and "product_image" not in tsettings.hidden
@@ -100,7 +102,8 @@ def create_run(
 
     passed = sum(r.status == "passed" for r in records)
     status = "passed" if passed == len(records) else ("failed" if passed == 0 else "partial")
-    run = RunRecord(run_id, brand_id, template_id, revision.id, status, product_uri, created.isoformat(), records)
+    run = RunRecord(run_id, brand_id, template_id, revision.id, status, product_uri, created.isoformat(), records,
+                    brand_revision_id=brand.revision_id)
     repo.save(run)
     return run
 

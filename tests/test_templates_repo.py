@@ -124,10 +124,10 @@ def test_migrations_idempotent_and_poc_rows_rewritten(tmp_path):
     conn = sqlite3.connect(tmp_path / "old.db")
     first = [s for s in _scripts() if s[0] == 1]
     migrate(conn, first)
-    conn.execute("INSERT INTO runs VALUES ('r1','wineskin','minimal_product','passed','product.png','t')")
+    conn.execute("INSERT INTO runs VALUES ('r1','pinespin','minimal_product','passed','product.png','t')")
     conn.execute("INSERT INTO variations VALUES ('r1',1,'H','O','C','passed','[]','variation_1.png')")
     conn.commit()
-    assert migrate(conn) == 2 and migrate(conn) == 2
+    assert migrate(conn) == 3 and migrate(conn) == 3
     assert conn.execute("SELECT product_image, template_id FROM runs").fetchone() == ("runs/r1/product.png", "minimal_product")
     img, vals = conn.execute("SELECT image, values_json FROM variations").fetchone()
     import json

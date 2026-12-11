@@ -6,15 +6,32 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from marketing_automations.api.app import create_app
+from marketing_automations.brand.resolve import LoadedBrand, load_brand
 from marketing_automations.settings import Settings
+from marketing_automations.storage.brand_io import ensure_brand_seeds
+from marketing_automations.storage.brands import BrandRepository
+from marketing_automations.storage.database import Database
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    # Real clients/ and templates/, but runs and the DB go to a temp dir.
+    # Real seeds and prices, but runs, brands and the DB go to a temp dir.
     return Settings(root=REPO_ROOT, data_dir=tmp_path / "data")
+
+
+@pytest.fixture
+def brand_repo(settings: Settings) -> BrandRepository:
+    """A brand repository with the committed seed brands (Pinespin) imported, as on first start."""
+    repo = BrandRepository(Database(settings.db_path))
+    ensure_brand_seeds(repo, settings)
+    return repo
+
+
+@pytest.fixture
+def pinespin(brand_repo: BrandRepository, settings: Settings) -> LoadedBrand:
+    return load_brand(brand_repo, settings, "pinespin")
 
 
 @pytest.fixture

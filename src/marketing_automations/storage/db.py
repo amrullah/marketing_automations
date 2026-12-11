@@ -26,6 +26,7 @@ class RunRecord:
     product_image: str | None  # media-relative URI
     created_at: str
     variations: list[VariationRecord]
+    brand_revision_id: str | None = None  # None for runs made before brands had revisions ("unknown")
 
 
 class RunRepository:
@@ -35,10 +36,10 @@ class RunRepository:
     def save(self, run: RunRecord) -> None:
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO runs (id, client, template, template_id, revision_id, status, product_image, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (run.id, run.client, run.template_id, run.template_id, run.revision_id, run.status,
-                 run.product_image or "", run.created_at),
+                "INSERT INTO runs (id, client, template, template_id, revision_id, brand_revision_id, status,"
+                " product_image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (run.id, run.client, run.template_id, run.template_id, run.revision_id, run.brand_revision_id,
+                 run.status, run.product_image or "", run.created_at),
             )
             conn.executemany(
                 "INSERT INTO variations (run_id, idx, values_json, status, issues, image) VALUES (?, ?, ?, ?, ?, ?)",
@@ -69,4 +70,5 @@ class RunRepository:
                 VariationRecord(v["idx"], json.loads(v["values_json"]), v["status"], json.loads(v["issues"]), v["image"])
                 for v in vrows
             ],
+            brand_revision_id=row["brand_revision_id"],
         )

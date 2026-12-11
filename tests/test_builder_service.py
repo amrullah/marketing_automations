@@ -10,6 +10,8 @@ from marketing_automations.builder.service import BuilderError, BuilderService, 
 from marketing_automations.costs.calls import CallLog
 from marketing_automations.costs.pricing import MissingPrice, PriceList, Usage
 from marketing_automations.settings import Settings
+from marketing_automations.storage.brand_io import ensure_brand_seeds
+from marketing_automations.storage.brands import BrandRepository
 from marketing_automations.storage.database import Database
 from marketing_automations.storage.templates import TemplateRepository
 from tests.conftest import REPO_ROOT
@@ -23,10 +25,12 @@ def env(tmp_path):
     p = tmp_path / "prices.toml"
     p.write_text(PRICES_TOML)
     repo, calls = TemplateRepository(db), CallLog(db)
+    brands = BrandRepository(db)
+    ensure_brand_seeds(brands, settings)  # Pinespin now lives in the database, not clients/
 
     def make(*answers, **kw):
         backend = FakeBackend(*answers, **kw)
-        return BuilderService(settings, repo, calls, PriceList.load(p), backend), backend
+        return BuilderService(settings, repo, calls, PriceList.load(p), backend, brands=brands), backend
 
     return settings, repo, calls, make, p
 
@@ -231,7 +235,7 @@ def test_preview_is_self_contained_and_supports_brand(env):
     doc = svc.preview_html(tid, palette="dark")
     assert "file://" not in doc and "data:image/png" in doc
     assert "logo.svg" not in doc and 'data-slot="logo"' not in doc
-    branded = svc.preview_html(tid, brand_id="wineskin")
+    branded = svc.preview_html(tid, brand_id="pinespin")
     assert 'data-slot="logo"' in branded and "#F4EBDD" in branded
     with pytest.raises(BuilderError):
         svc.preview_html(tid, palette="neon")

@@ -22,6 +22,12 @@ docs/specs for requirement specs
 - brainstorm to generate requirement spec.
 - Based on requirement spec, generate adr
 - based on requirement spec and and adr write code and tests.
+- Verify by running tests. NEVER run Tests with real AI call for small changes. ALWAYS ask permission first.
 
+
+## Commands
+- Start server using: uv run uvicorn marketing_automations.api.app:get_app --factory
+- Run tests using: uv run pytest --ignore=tests/test_live_smoke.py
+- Tests with real AI call: uv run pytest -m live 
 ## Instructions
 - Notify about a failing test. NEVER modify a test to make it pass without my explicit approval

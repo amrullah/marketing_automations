@@ -14,14 +14,16 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..ai import prompts
-from ..ai.backend import AIBackend, AIError, AIRefused, AIRequest
+from ..ai.backend import AIBackend
 from ..ai.config import AIConfig
 from ..ai.images import check_image, save_reference, shrink
-from ..brand.loader import load_brand
-from ..costs.calls import CallLog, CallPart
+from ..ai.priced import AINotConfigured, PricedAI
+from ..brand.resolve import BrandNotAvailable, load_brand
+from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..engine.renderer import Renderer
 from ..settings import Settings
+from ..storage.brands import BrandRepository
 from ..storage.templates import Revision, Template, TemplateRepository, new_id
 from . import contract
 from .colors import PRESET_PALETTES, preset
@@ -163,47 +165,21 @@ def check_candidate(
 class BuilderService:
     def __init__(
         self, settings: Settings, templates: TemplateRepository, calls: CallLog, prices: PriceList,
-        backend: AIBackend | None, config: AIConfig | None = None,
+        backend: AIBackend | None, config: AIConfig | None = None, brands: BrandRepository | None = None,
     ) -> None:
         self.settings, self.templates, self.calls, self.prices = settings, templates, calls, prices
-        self.backend, self.config = backend, config or AIConfig()
+        self.backend, self.config, self.brands = backend, config or AIConfig(), brands
 
     # ---- AI plumbing
     def _call(self, feature: str, template_id: str | None, revision_id: str | None, messages: list[dict],
               schema: dict, validate) -> tuple[dict | None, list[str], int]:
         """One priced, logged AI call. Returns (data, problems, cost_micro_usd)."""
-        fm = self.config.for_feature(feature)
-        self.prices.require(fm.model)  # no price entry, no call
-        self.prices.require(fm.fallback)
-        if self.backend is None:
-            raise BuilderError("The AI is not set up. Put ANTHROPIC_API_KEY=... in the .env file in the project folder and restart the app.")
-        req = AIRequest(fm.model, fm.fallback, fm.effort, prompts.system_prompt(), messages, schema,
-                        self.config.max_tokens)
+        ai = PricedAI(self.calls, self.prices, self.backend, self.config)
         try:
-            result = self.backend.complete(req)
-        except AIError as exc:
-            log.error("AI call failed: feature=%s template=%s revision=%s model=%s: %s", feature, template_id,
-                      revision_id, fm.model, exc)
-            self.calls.record(feature=feature, requested_model=fm.model, parts=[], status="error",
-                              template_id=template_id, revision_id=revision_id)
-            raise
-        parts = [CallPart(self.prices.require(p.model), p.usage) for p in result.parts]
-        problems: list[str] = []
-        if result.data is None:
-            status = "refused" if result.stop_reason == "refusal" else "error"
-        else:
-            problems = validate(result.data)
-            status = "invalid_output" if problems else "ok"
-        logged = self.calls.record(feature=feature, requested_model=fm.model, parts=parts, status=status,
-                                   template_id=template_id, revision_id=revision_id, request_id=result.request_id)
-        log.info("AI call logged: feature=%s template=%s model=%s status=%s cost_micro_usd=%s request_id=%s",
-                 feature, template_id, fm.model, status, logged.cost_micro_usd, result.request_id)
-        if problems:
-            log.warning("AI output broke the contract (template=%s): %s", template_id, "; ".join(problems[:5]))
-        if result.data is None:
-            exc = AIRefused if status == "refused" else AIError
-            raise exc(result.error or "The AI did not return a usable answer.")
-        return result.data, problems, logged.cost_micro_usd
+            return ai.call(feature, messages, schema, validate, system=prompts.system_prompt(),
+                           template_id=template_id, revision_id=revision_id)
+        except AINotConfigured as exc:
+            raise BuilderError(str(exc)) from None
 
     def _round(
         self, *, feature: str, template_id: str, revision_id: str | None, style: str, request: str,
@@ -354,7 +330,9 @@ class BuilderService:
         product = self.settings.media_path(product_uri) if product_uri else sample_product(manifest.product_image_mode, work)
         logo, brand_fonts = None, {}
         if brand_id:
-            brand = load_brand(brand_id, self.settings.clients_dir)
+            if self.brands is None:
+                raise BrandNotAvailable("Brands are not available here")
+            brand = load_brand(self.brands, self.settings, brand_id)
             colors, logo, brand_fonts = brand.color_set(), brand.logo_path, brand.fonts
         else:
             if palette not in PRESET_PALETTES:

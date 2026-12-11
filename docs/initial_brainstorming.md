@@ -61,7 +61,7 @@ There are five concepts you need to understand.
 
 For example, you could tell your AI:
 
-“Check all my Wineskin campaigns, calculate cost per purchase, identify poor-performing creatives and recommend what I should pause.”
+“Check all my Pinespin campaigns, calculate cost per purchase, identify poor-performing creatives and recommend what I should pause.”
 
 The agent accesses advertising data through its connected tools, analyses the numbers and gives you recommendations.
 
@@ -133,7 +133,7 @@ Once connected, you can give instructions like:
 
 Or:
 
-> Create four new ads in my existing Wineskin ad set using these product images, primary texts, headlines and website URLs. Keep them inactive until I approve.
+> Create four new ads in my existing Pinespin ad set using these product images, primary texts, headlines and website URLs. Keep them inactive until I approve.
 
 This alone could eliminate a considerable amount of your manual Ads Manager work.
 
@@ -198,7 +198,7 @@ Review the content and design
 
 Instagram · Facebook · LinkedIn
 
-### **Example: Wineskin**
+### **Example: Pinespin**
 
 You create a Google Sheet containing the approved product information.
 
@@ -232,7 +232,7 @@ Creatomate+1
 
 
 
-For Wineskin, I would use template-based rendering rather than regenerating the entire product image with AI. This ensures the original wallet design, stitching, colour and shape remain unchanged.
+For Pinespin, I would use template-based rendering rather than regenerating the entire product image with AI. This ensures the original wallet design, stitching, colour and shape remain unchanged.
 
 **Estimated setup effort:** 1–3 days for a basic content generation workflow, plus time to prepare good design templates.
 
@@ -389,7 +389,7 @@ Every morning, you could receive a report like this automatically.
 
 Example report using fictional performance data
 
-**WINESKIN — Meta Ads**
+**PINESPIN — Meta Ads**
 
 Spend
 
@@ -475,7 +475,7 @@ Imagine having a single campaign input sheet:
 
 | Field        | Example                 |
 | ------------ | ----------------------- |
-| Client       | WINESKIN                |
+| Client       | PINESPIN                |
 | Campaign     | December Sales          |
 | Objective    | Sales                   |
 | Ad set       | Existing ad set ID      |
@@ -582,7 +582,7 @@ For example:
 ```
 Digital Growth Hacks/
 │
-├── WINESKIN/
+├── PINESPIN/
 │   ├── Brand Guidelines
 │   ├── Product Details
 │   ├── Prices and Offers
@@ -1092,7 +1092,7 @@ For example:
 creative_engine/
 │
 ├── clients/
-│   ├── wineskin/
+│   ├── pinespin/
 │   │   ├── brand.json
 │   │   ├── products/
 │   │   ├── fonts/
@@ -1267,7 +1267,7 @@ Suppose your LLM generates the following structured output:
 
 ```
 {
-  "client": "wineskin",
+  "client": "pinespin",
   "product": "hunter_wallet",
   "template": "minimal_product",
   "headline": "Style That Speaks",
@@ -1454,7 +1454,7 @@ Asset retrieval and deterministic image processing.
 
 Why is this separation important?
 
-Imagine Wineskin launches 20 new products.
+Imagine Pinespin launches 20 new products.
 
 You shouldn't have to design 20 new creatives from scratch.
 
@@ -1488,7 +1488,7 @@ Start with just three templates:
 Create a Python function:
 
 ```
-generate_creative(    client="wineskin",    product="hunter_wallet",    template="minimal_product",    format="instagram_portrait")
+generate_creative(    client="pinespin",    product="hunter_wallet",    template="minimal_product",    format="instagram_portrait")
 ```
 
 It should produce a finished PNG.
@@ -1527,7 +1527,7 @@ Now the agent becomes useful.
 
 You can give it an instruction:
 
-> Create 10 Instagram creatives for Wineskin's Hunter wallet. Target working professionals aged 25–40. Use a premium positioning. Explore gifting, craftsmanship, affordability and everyday style. Select suitable templates from the design library. Generate two variations for each marketing angle.
+> Create 10 Instagram creatives for Pinespin's Hunter wallet. Target working professionals aged 25–40. Use a premium positioning. Explore gifting, craftsmanship, affordability and everyday style. Select suitable templates from the design library. Generate two variations for each marketing angle.
 
 The agent should return structured specifications, not raw HTML.
 

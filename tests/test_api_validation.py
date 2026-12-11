@@ -5,7 +5,7 @@ import json
 GOOD = [{"headline": "Hello", "offer": "", "cta": "Shop Now"}]
 
 
-def _post(client, png, variations=GOOD, client_id="wineskin", filename="p.png", data=None, template_id="minimal_product"):
+def _post(client, png, variations=GOOD, client_id="pinespin", filename="p.png", data=None, template_id="minimal_product"):
     return client.post(
         "/api/runs",
         data={"brand": client_id, "template_id": template_id, "variations": json.dumps(variations)},
@@ -81,7 +81,7 @@ def test_templates_and_brands_listed(client):
     tpls = client.get("/api/templates").json()
     assert [t["id"] for t in tpls] == ["minimal_product"]
     assert {f["key"]: f["max_chars"] for f in tpls[0]["fields"]}["cta"] == 24
-    assert "wineskin" in [b["id"] for b in client.get("/api/brands").json()]
+    assert "pinespin" in [b["id"] for b in client.get("/api/brands").json()]
 
 
 def test_media_never_exposes_database_or_traversal(client, settings):

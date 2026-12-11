@@ -2,7 +2,6 @@
 
 from PIL import Image
 
-from marketing_automations.brand.loader import load_brand
 from marketing_automations.builder.compiler import CompileInput, compile_document
 from marketing_automations.builder.models import CANVAS_SIZE, TemplateSettings
 from marketing_automations.builder.seed import load_seed_parts
@@ -24,7 +23,7 @@ def test_api_generates_validated_variations(client, settings, product_png):
 
     resp = client.post(
         "/api/runs",
-        data={"brand": "wineskin", "template_id": "minimal_product", "variations": json.dumps(variations)},
+        data={"brand": "pinespin", "template_id": "minimal_product", "variations": json.dumps(variations)},
         files={"product_image": ("wallet.png", product_png, "image/png")},
     )
     assert resp.status_code == 201, resp.text
@@ -46,10 +45,10 @@ def test_api_generates_validated_variations(client, settings, product_png):
     assert run["id"] in [r["id"] for r in client.get("/api/runs").json()]
 
 
-def test_overflowing_text_is_caught_by_validation(settings, product_png, tmp_path):
+def test_overflowing_text_is_caught_by_validation(settings, product_png, tmp_path, pinespin):
     product = tmp_path / "product.png"
     product.write_bytes(product_png)
-    brand = load_brand("wineskin", settings.clients_dir)
+    brand = pinespin
     seed = load_seed_parts()
     html = compile_document(CompileInput(
         html=seed["html"], css=seed["css"], settings=TemplateSettings.model_validate(seed["settings"]),

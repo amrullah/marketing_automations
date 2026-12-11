@@ -46,3 +46,49 @@ def test_create_template_with_the_real_ai(tmp_path):
     assert rows and all(r["status"] == "ok" for r in rows)
     print(f"\nLIVE SMOKE: cost=${out.round_cost_micro_usd / 1_000_000:.4f} "
           f"calls={len(rows)} models={[r['requested_model'] for r in rows]}")
+
+
+def test_suggest_a_font_with_the_real_ai(tmp_path):
+    """One real "Suggest a font" call (Sonnet, low effort): about 1-2 cents (ADR 0003 #12)."""
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    from marketing_automations.brand.service import BrandService
+    from marketing_automations.builder import fonts
+    from marketing_automations.storage.brands import BrandRepository
+
+    load_dotenv(REPO_ROOT / ".env")
+    try:
+        backend = AnthropicBackend()
+    except Exception as exc:
+        pytest.skip(f"No usable Anthropic client: {exc}")
+    if not backend.client.api_key and not backend.client.auth_token:
+        pytest.skip("No ANTHROPIC_API_KEY found in the environment or .env")
+
+    settings = Settings(root=REPO_ROOT, data_dir=tmp_path / "data")
+    db = Database(settings.db_path)
+    calls = CallLog(db)
+    svc = BrandService(settings, BrandRepository(db), TemplateRepository(db), calls,
+                       PriceList.load(settings.prices_path), backend)
+
+    # A clear serif headline and sans body text, drawn with curated fonts so the right answer is known.
+    im = Image.new("RGB", (1200, 700), "#FFFFFF")
+    d = ImageDraw.Draw(im)
+    d.text((60, 80), "Autumn Collection", fill="#111111",
+           font=ImageFont.truetype(str(fonts.get("playfair-display").file(700)), 96))
+    d.text((60, 260), "Handmade leather goods, built to last a lifetime.", fill="#333333",
+           font=ImageFont.truetype(str(fonts.get("inter").file(400)), 40))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+
+    brand, ref = svc.create("Live Smoke Brand", buf.getvalue())
+    out, cost = svc.suggest_fonts(brand.id, ref["uri"])
+
+    catalogue = fonts.catalog()
+    assert out["heading"] and out["body"]
+    assert all(s["font_id"] in catalogue for role in ("heading", "body") for s in out[role])
+    rows = calls.for_brand(brand.id)
+    assert cost > 0 and rows and rows[-1]["status"] == "ok"
+    print(f"\nLIVE FONT SUGGEST: cost=${cost / 1_000_000:.4f} heading={[s['font_id'] for s in out['heading']]} "
+          f"body={[s['font_id'] for s in out['body']]}")

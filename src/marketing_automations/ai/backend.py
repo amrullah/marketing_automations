@@ -7,7 +7,6 @@ get_final_message avoids HTTP timeouts on long outputs. Refusal fallback is enab
 import json
 import logging
 from dataclasses import dataclass, field
-import os
 from typing import Protocol
 
 import anthropic
@@ -120,8 +119,6 @@ class AnthropicBackend:
             ) as stream:
                 msg = stream.get_final_message()
         except anthropic.APIStatusError as exc:
-            log.error("------Super stuff-----")
-            log.error(os.getenv("ANTHROPIC_API_KEY"))
             log.error(
                 "Anthropic API error: status=%s type=%s request_id=%s message=%r %s",
                 exc.status_code, type(exc).__name__, getattr(exc, "request_id", None), exc.message,

@@ -1,6 +1,6 @@
 # Spec: Template Builder & Brand Kit
 
-Status: Draft for build · Date: 2026-12-10 · Follows: [creative-pattern-library-poc.md](creative-pattern-library-poc.md) · Architecture: [ADR 0002](../adrs/0002-template-builder-architecture.md)
+Status: Phase 1 built · Phase 2 built · Date: 2026-12-10 (Phase 2 revised 2026-12-11) · Follows: [creative-pattern-library-poc.md](creative-pattern-library-poc.md) · Architecture: [ADR 0002](../adrs/0002-template-builder-architecture.md), [ADR 0003](../adrs/0003-brand-kit-extraction-architecture.md)
 
 ## Why
 
@@ -42,7 +42,7 @@ New templates are expected **roughly weekly**, so ease of use matters more than 
 - **Phase 1:** Template creation and tweaking (the Template Builder), plus cost observability.
 - **Phase 2:** Brand kit extraction and brand management.
 
-Until Phase 2, existing hand-made brand kits (e.g. Wineskin) continue to be used for generation.
+Until Phase 2, existing hand-made brand kits (e.g. Pinespin) continue to be used for generation.
 
 ---
 
@@ -167,25 +167,37 @@ propose fixes, which the user can accept or ignore.
 
    From these, the tool works out the supporting colours automatically: readable text colours on
    top of primary, secondary and accent, a surface colour and a muted text colour.
-3. The user can **adjust any colour, reassign roles and override any supporting colour** before
-   saving.
-4. **Fonts** (optional: if a brand has no font for headings or body text, templates use their own
-   default fonts). The user chooses by default:
-   - picking the closest match from the curated font list, shown grouped by style (serif, sans,
-     script, display), **or**
-   - uploading the brand's actual font file.
+3. Suggested roles will often be partly wrong (a product photo or a white page can dominate the
+   image), so the user corrects them quickly:
+   - **crop** the image to a region (e.g. leaving out the product photo); colours are pulled out
+     again from that region only;
+   - **eyedropper:** click anywhere on the image to pick a colour;
+   - **adjust any colour, reassign roles and override any supporting colour** before saving.
 
-   An optional **"Suggest a font"** button uses AI to guess the font from the image. It costs money
-   only when used.
-5. **Logo** is uploaded as its own file.
-6. On save, the brand appears as a choice in the generate form.
+   Roles the tool had to guess (not found in the image) are marked as such.
+4. **Fonts** (optional: if a brand has no font for headings or body text, templates use their own
+   default fonts). The user picks the closest match from the **curated font list**, shown grouped
+   by style (serif, sans, script, display) with a sample of each. Uploading the brand's own font
+   file is **not** part of this phase.
+
+   An optional **"Suggest a font"** button uses AI to pick up to 3 close matches from the curated
+   list, based on the image. The user can mark a **text area** on the image (separate from the colour
+   crop) so the AI looks at the lettering only. It costs money only when used.
+5. **Logo** is uploaded as its own file (one logo per brand). It should suit the brand's own
+   background colour.
+6. A live preview shows a chosen template with the brand's colours, fonts and logo while editing.
+7. On save, the brand appears as a choice in the generate form.
 
 ### Managing brands
 
-- Brand kits can be viewed, edited and retired.
-- Optionally, the builder's preview can also show a template using a saved brand kit, alongside the
-  preset palettes. This is the main way to catch a brand font that overflows before generation.
-- Existing hand-made brand kits (e.g. Wineskin) are imported and keep their current look.
+- Brand kits can be viewed, edited, renamed and retired (hidden, never deleted).
+- **Every save creates a new version** of the brand. Older versions can be viewed and restored.
+  Each generation run records which brand version it used.
+- Brand kits can be **exported and imported** as a single file, which also serves as a backup.
+- The builder's preview can also show a template using a saved brand kit, alongside the preset
+  palettes. This visual preview is the only way to spot a brand font that overflows before
+  generation; there is no automated check.
+- Existing hand-made brand kits (e.g. Pinespin) are imported and keep their current look.
 
 ---
 
@@ -205,6 +217,9 @@ propose fixes, which the user can accept or ignore.
 - AI copywriting for real ads. The builder uses sample text only.
 - Multiple output sizes (square, story).
 - Cutting a logo out of a screenshot, or removing product photo backgrounds.
+- Uploading a brand's own font files (Phase 2 uses the curated font list only).
+- Light and dark versions of a logo.
+- An automated check of a brand against every template (brand font overflow).
 - Spending caps, round limits or budget alerts.
 - User accounts, permissions, team collaboration, client access.
 - Approval workflow, scheduling, publishing, n8n integration.
@@ -219,4 +234,5 @@ propose fixes, which the user can accept or ignore.
   a warning instead.
 - A fixed number of benefit points per template (rather than 2–4 per run) is flexible enough.
 - Marking brand-font overflow as failed (rather than falling back to the template's font) is
-  acceptable until the Phase 2 brand preview exists.
+  acceptable, with the visual brand preview as the only check before generation.
+- The curated font list is close enough to most clients' real fonts that font upload can wait.

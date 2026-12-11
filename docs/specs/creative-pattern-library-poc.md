@@ -28,7 +28,7 @@ content forever.
 
 ## What we are building
 
-A tiny tool with a simple web form. You fill in the content for a Wineskin product ad, hit generate
+A tiny tool with a simple web form. You fill in the content for a Pinespin product ad, hit generate
 once, and get back a small set of finished image variations you could post or lightly tweak.
 
 ### The one template (PoC)
@@ -57,13 +57,13 @@ once, and get back a small set of finished image variations you could post or li
 
 ### Brand assets
 
-- **The user will provide real Wineskin assets**: logo, brand colours (hex), font files, and at
+- **The user will provide real Pinespin assets**: logo, brand colours (hex), font files, and at
   least one product photo. These are dropped into the project so the output looks genuine rather
   than placeholder.
 
 ## What success looks like
 
-You upload a Wineskin wallet photo, type a couple of headline/offer variations, hit generate, and
+You upload a Pinespin wallet photo, type a couple of headline/offer variations, hit generate, and
 get back a handful of polished portrait images that you'd actually be willing to post (or only
 lightly tweak). Text fits inside the design, nothing overflows, and the logo and brand colours are
 correctly applied.
@@ -75,7 +75,7 @@ correctly applied.
 - More than one template.
 - Large batch generation (dozens of variations), automatic scoring/rejection of bad renders.
 - Multiple output sizes (square / story) — portrait only for the PoC.
-- Multi-client onboarding and configuration — Wineskin only.
+- Multi-client onboarding and configuration — Pinespin only.
 - Approval workflow, scheduling, social publishing, n8n integration.
 
 ## Open assumptions to confirm during build
