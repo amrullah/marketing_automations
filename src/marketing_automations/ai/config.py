@@ -22,6 +22,8 @@ def _default_features() -> dict[str, FeatureModel]:
         "template_create": FeatureModel(opus, _env("MA_EFFORT_CREATE", "high"), opus_fb),
         "template_suggest": FeatureModel(opus, _env("MA_EFFORT_SUGGEST", "medium"), opus_fb),
         "template_edit": FeatureModel(sonnet, _env("MA_EFFORT_EDIT", "medium"), sonnet_fb),
+        # A narrow vision-classification task, so Sonnet at low effort is enough (ADR 0003 #6).
+        "brand_font_suggest": FeatureModel(sonnet, _env("MA_EFFORT_FONT_SUGGEST", "low"), sonnet_fb),
     }
 
 

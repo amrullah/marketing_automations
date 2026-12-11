@@ -146,3 +146,59 @@ SUGGEST_INSTRUCTION = (
     "(hierarchy, spacing, contrast, balance, premium feel). For each: a short title, why it helps, and a change_request written "
     "as an instruction you could follow to apply it. Stay within the contract and the fixed field catalog."
 )
+
+
+# ---------------------------------------------------------------- brand font suggestion (ADR 0003 #6)
+
+MAX_FONT_SUGGESTIONS = 3
+
+
+@lru_cache(maxsize=1)
+def font_system_prompt() -> str:
+    """Deterministic (cached): the curated catalogue and the instructions."""
+    lines = "\n".join(
+        f"- {f.id}: {f.family} ({f.category}; weights {', '.join(str(w) for w in f.weights)})"
+        for f in fonts.catalog().values()
+    )
+    return f"""You help a marketing agency match a client's brand typography to a fixed, curated list of fonts.
+You are shown one image from the client (a past ad or a website screenshot). Look at the lettering in it: serif or
+sans-serif, geometric or humanist, condensed or wide, stroke contrast, x-height, weight, any script or display style.
+
+Pick the closest matches from the curated list below, and ONLY from it (use the id before the colon):
+- heading: fonts that match the large headline or display lettering.
+- body: fonts that match the smaller running text. If the image has no readable small text, suggest body fonts
+  that pair well with the heading match and say so in `why`.
+Give 1 to {MAX_FONT_SUGGESTIONS} suggestions per role, best match first. For each, `why` is one short, plain
+sentence a non-designer understands (e.g. "Both are clean, round sans-serifs with wide letters"). Do not guess or
+name the client's actual font; the user can only use fonts from this list.
+`notes` is one plain sentence about the image's typography overall (or that it has little or no text).
+
+Curated fonts (id: family (category; weights)):
+{lines}"""
+
+
+def font_suggest_schema() -> dict:
+    ids = sorted(fonts.catalog())
+    entry = {
+        "type": "object",
+        "properties": {"font_id": {"type": "string", "enum": ids}, "why": {"type": "string"}},
+        "required": ["font_id", "why"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "heading": {"type": "array", "items": entry},
+            "body": {"type": "array", "items": entry},
+            "notes": {"type": "string"},
+        },
+        "required": ["heading", "body", "notes"],
+        "additionalProperties": False,
+    }
+
+
+def font_request_text(brand_name: str, problems: list[str] | None = None) -> str:
+    text = f"Brand: {brand_name}. Suggest the closest curated heading and body fonts for the lettering in this image."
+    if problems:
+        text += ("\n\nYour previous answer could not be used. Fix ALL of these:\n- " + "\n- ".join(problems))
+    return text

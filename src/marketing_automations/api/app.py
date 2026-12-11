@@ -11,8 +11,11 @@ from ..ai.backend import AIBackend, AnthropicBackend
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..builder.service import BuilderService
+from .brands import build_brand_router
 from .builder import build_router
-from ..brand.loader import BrandError, ClientNotFound, list_brands
+from ..brand.resolve import BrandError, BrandNotAvailable
+from ..brand.service import BrandService
+from ..builder.fonts import FONTS_DIR
 from ..builder.fields import CATALOG
 from ..builder.models import Manifest, TemplateSettings
 from ..engine.renderer import RenderError
@@ -20,11 +23,13 @@ from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateN
 from ..engine.values import ValuesInvalid, form_fields
 from ..logging_config import setup_logging
 from ..settings import InvalidMediaUri, Settings
+from ..storage.brand_io import ensure_brand_seeds
+from ..storage.brands import BrandRepository
 from ..storage.database import Database
 from ..storage.db import RunRecord, RunRepository
 from ..storage.template_io import ensure_seed
 from ..storage.templates import TemplateRepository
-from .schemas import BrandOut, FieldOut, RunOut, TemplateOut, VariationOut
+from .schemas import FieldOut, RunOut, TemplateOut, VariationOut
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_VARIATIONS = 3
@@ -37,6 +42,7 @@ def _to_out(run: RunRecord, settings: Settings) -> RunOut:
     url = lambda uri: settings.media_url(uri) if uri else None  # noqa: E731
     return RunOut(
         id=run.id, brand=run.client, template_id=run.template_id, revision_id=run.revision_id,
+        brand_revision_id=run.brand_revision_id,
         status=run.status, created_at=run.created_at, product_image_url=url(run.product_image),
         variations=[
             VariationOut(index=v.idx, values=v.values, status=v.status, issues=v.issues, image_url=url(v.image))
@@ -65,16 +71,20 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     repo = RunRepository(db)
     templates = TemplateRepository(db)
     ensure_seed(templates)
+    brand_repo = BrandRepository(db)
+    ensure_brand_seeds(brand_repo, settings)
     calls = CallLog(db)
     if backend is None and use_default_backend:
         backend = _default_backend()
     prices = PriceList.load(settings.prices_path) if settings.prices_path.is_file() else PriceList({})
-    builder = BuilderService(settings, templates, calls, prices, backend)
+    builder = BuilderService(settings, templates, calls, prices, backend, brands=brand_repo)
+    brand_svc = BrandService(settings, brand_repo, templates, calls, prices, backend)
 
     app = FastAPI(title="Creative Generator")
     app.state.settings, app.state.db, app.state.templates = settings, db, templates
-    app.state.builder = builder
-    app.include_router(build_router(settings, templates, calls, builder))
+    app.state.builder, app.state.brands = builder, brand_repo
+    app.include_router(build_router(settings, templates, calls, builder, brand_repo))
+    app.include_router(build_brand_router(settings, brand_repo, templates, calls, brand_svc, backend is not None))
 
     @app.get("/api/templates", response_model=list[TemplateOut])
     def list_templates() -> list[TemplateOut]:
@@ -91,13 +101,9 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             ))
         return out
 
-    @app.get("/api/brands", response_model=list[BrandOut])
-    def brands() -> list[BrandOut]:
-        return [BrandOut(id=i, name=n) for i, n in list_brands(settings.clients_dir)]
-
     @app.post("/api/runs", response_model=RunOut, status_code=201)
     def post_run(
-        brand: str = Form("wineskin"),
+        brand: str = Form("pinespin"),
         template_id: str = Form("minimal_product"),
         variations: str = Form(..., description="JSON list of {field: value} objects"),
         product_image: UploadFile | None = File(None),
@@ -118,8 +124,8 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
                 raise HTTPException(413, detail="Product image is larger than 15 MB")
 
         try:
-            run = create_run(settings, repo, templates, brand, template_id, data, parsed)
-        except (ClientNotFound, TemplateNotAvailable) as exc:
+            run = create_run(settings, repo, templates, brand_repo, brand, template_id, data, parsed)
+        except (BrandNotAvailable, TemplateNotAvailable) as exc:
             raise HTTPException(404, detail=str(exc)) from exc
         except ValuesInvalid as exc:
             raise HTTPException(422, detail=exc.errors) from exc
@@ -150,9 +156,13 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             raise HTTPException(404) from None
         if settings.media_root.resolve() not in path.parents or not path.is_file():
             raise HTTPException(404)
-        return FileResponse(path)
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if path.suffix.lower() == ".svg":  # defence in depth for uploaded logos (ADR 0003 #7)
+            headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
+        return FileResponse(path, headers=headers)
 
     app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+    app.mount("/fonts", StaticFiles(directory=FONTS_DIR), name="fonts")  # curated woff2 files, read-only
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -161,6 +171,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     @app.get("/builder", include_in_schema=False)
     def builder_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "builder.html")
+
+    @app.get("/brands", include_in_schema=False)
+    def brands_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "brands.html")
 
     return app
 

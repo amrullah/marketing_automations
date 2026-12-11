@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from ..ai.backend import AIError, AIRefused
 from ..ai.images import MAX_UPLOAD_BYTES, InvalidImage, check_image
-from ..brand.loader import BrandError, ClientNotFound, list_brands
+from ..brand.resolve import BrandError, BrandNotAvailable
 from ..builder import fonts
 from ..builder.colors import PRESET_PALETTES
 from ..builder.fields import CATALOG, STYLES
@@ -20,6 +20,7 @@ from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice
 from ..engine.renderer import RenderError
 from ..settings import Settings
+from ..storage.brands import BrandRepository
 from ..storage.template_io import ImportError_, export_template, import_template
 from ..storage.templates import NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
@@ -58,7 +59,9 @@ def _tpl(t: Template, cost: int = 0) -> dict:
     return d
 
 
-def build_router(settings: Settings, templates: TemplateRepository, calls: CallLog, svc: BuilderService) -> APIRouter:
+def build_router(
+    settings: Settings, templates: TemplateRepository, calls: CallLog, svc: BuilderService, brands: BrandRepository,
+) -> APIRouter:
     r = APIRouter(prefix="/api/builder")
 
     def guarded(fn):
@@ -93,7 +96,7 @@ def build_router(settings: Settings, templates: TemplateRepository, calls: CallL
         except NothingToUndo as exc:
             status, detail, trace = 409, str(exc), False
             err = exc
-        except ClientNotFound as exc:
+        except BrandNotAvailable as exc:
             status, detail, trace = 404, str(exc), False
             err = exc
         except (BrandError, RenderError) as exc:
@@ -139,7 +142,7 @@ def build_router(settings: Settings, templates: TemplateRepository, calls: CallL
             "fields": [{"key": k, "label": f.label, "kind": f.kind, "max_chars": f.max_chars,
                         "default_max": f.default_max} for k, f in CATALOG.items()],
             "positions": list(POSITION_PRESETS), "logo_corners": list(LOGO_CORNERS),
-            "brands": [{"id": i, "name": n} for i, n in list_brands(settings.clients_dir)],
+            "brands": [{"id": b.id, "name": b.name} for b in brands.list(status="active")],
         }
 
     @r.get("/templates")
@@ -282,6 +285,8 @@ def build_router(settings: Settings, templates: TemplateRepository, calls: CallL
     def costs() -> dict:
         names = {t.id: t.name for t in templates.list()}
         per_t = [{**row, "name": names.get(row["template_id"], "(never created)")} for row in calls.per_template()]
-        return {"per_template": per_t, "per_month": calls.per_month()}
+        bnames = {b.id: b.name for b in brands.list()}
+        per_b = [{**row, "name": bnames.get(row["brand_id"], row["brand_id"])} for row in calls.per_brand()]
+        return {"per_template": per_t, "per_brand": per_b, "per_month": calls.per_month()}
 
     return r

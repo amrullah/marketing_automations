@@ -1,6 +1,6 @@
 # ADR 0002: Architecture for the Template Builder (and contracts for Brand Kits)
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 - Related spec: [template-builder-and-brand-kit.md](../specs/template-builder-and-brand-kit.md)
 - Builds on: [ADR 0001](0001-creative-pattern-library-poc-architecture.md)
@@ -108,7 +108,7 @@ the headline bigger"), so it doesn't overwrite control values by rewriting the C
   `surface` (`background` mixed slightly towards `text`), `muted_text` (`text` mixed towards
   `background`).
 - In CSS they are exposed as `--color-<role>`. Templates may use only these roles.
-- **Wineskin migration:** `brand.json` moves to the new schema. Its current `surface`, `muted_text`
+- **Pinespin migration:** `brand.json` moves to the new schema. Its current `surface`, `muted_text`
   and `cta_text` values become overrides, so it looks the same as before.
 - **5 preset palettes** (light, dark, saturated, pastel, monochrome) are defined in core roles only,
   so the derivation is exercised as well.
@@ -273,7 +273,7 @@ gains template and brand pickers and dynamic fields.
 - **Phase 2 storage:** `brands` table in SQLite plus `data/brands/<id>/` (logo, font files),
   consistent with templates. Existing `clients/<id>/brand.json` files get a one-time importer.
 - **Phase 1:** keeps the file-based `clients/` loader, migrated to the new schema (decision 4), so
-  generation keeps working with Wineskin.
+  generation keeps working with Pinespin.
 - **Deferred to ADR 0003:** colour extraction algorithm (no AI), role suggestion heuristics, font
   upload handling, brand UI.
 
@@ -290,7 +290,7 @@ gains template and brand pickers and dynamic fields.
   - migrations.
 - **Integration:** stress test in real Playwright on the seed template. Builder API with a **fake AI
   client** replaying recorded responses, including one that breaks the contract and triggers a retry.
-- **End-to-end:** generate from a DB-stored published template with the migrated Wineskin brand.
+- **End-to-end:** generate from a DB-stored published template with the migrated Pinespin brand.
 - **No live AI calls in the test suite.** One opt-in smoke test (behind a marker) for a real round.
 
 ## Proposed layout (additions)

@@ -1,16 +1,20 @@
+"""Brand kit values (ADR 0002 #3/#4, ADR 0003 #4/#5): 5 core colours + derived overrides, curated fonts."""
+
 import re
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..builder.colors import DERIVED_ROLES
+from ..builder import fonts as font_catalog
+from ..builder.colors import CORE_ROLES, DERIVED_ROLES
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+FONT_ROLES = ("heading", "body")
 
 
 def _hex(v: str) -> str:
-    if not _HEX.match(v):
+    if not isinstance(v, str) or not _HEX.match(v):
         raise ValueError(f"'{v}' is not a #RRGGBB hex colour")
-    return v
+    return v.upper()
 
 
 class BrandColors(BaseModel):
@@ -23,7 +27,7 @@ class BrandColors(BaseModel):
     text: str
     overrides: dict[str, str] = Field(default_factory=dict)
 
-    @field_validator("primary", "secondary", "accent", "background", "text")
+    @field_validator(*CORE_ROLES)
     @classmethod
     def _hex_only(cls, v: str) -> str:
         return _hex(v)
@@ -31,34 +35,46 @@ class BrandColors(BaseModel):
     @field_validator("overrides")
     @classmethod
     def _overrides_ok(cls, v: dict[str, str]) -> dict[str, str]:
+        out = {}
         for role, value in v.items():
             if role not in DERIVED_ROLES:
                 raise ValueError(f"Only derived roles can be overridden, not '{role}'")
-            _hex(value)
-        return v
+            out[role] = _hex(value)
+        return out
 
     def core(self) -> dict[str, str]:
-        return {r: getattr(self, r) for r in ("primary", "secondary", "accent", "background", "text")}
-
-
-class BrandFont(BaseModel):
-    """A brand font for one role: a curated family id, or an uploaded font file. Neither = template default."""
-
-    font_id: str | None = None  # curated family id
-    family: str = ""  # for an uploaded file
-    file: str | None = None  # path relative to the client's fonts/ folder
-    weight: int = 400
-    fallback: str = "sans-serif"
+        return {r: getattr(self, r) for r in CORE_ROLES}
 
 
 class BrandFonts(BaseModel):
-    heading: BrandFont | None = None
-    body: BrandFont | None = None
+    """A curated font id per role. None = the template's default font (ADR 0003 #5)."""
+
+    heading: str | None = None
+    body: str | None = None
+
+    @field_validator("heading", "body", mode="before")
+    @classmethod
+    def _curated_only(cls, v):
+        if isinstance(v, dict):  # the old {"font_id": ...} shape; font files are no longer supported
+            if v.get("file") or v.get("family"):
+                raise ValueError("Brand font files are not supported; pick a font from the curated list")
+            v = v.get("font_id")
+        if v in (None, ""):
+            return None
+        if not isinstance(v, str):
+            raise ValueError("A font must be a curated font id")
+        try:
+            font_catalog.get(v)
+        except KeyError as exc:  # pydantic only turns ValueError into a validation error
+            raise ValueError(exc.args[0]) from None
+        return v
 
 
-class Brand(BaseModel):
-    name: str
+class BrandFile(BaseModel):
+    """brand.json in a seed folder or an export zip."""
+
+    format: int = 1
+    name: str = Field(min_length=1, max_length=80)
     colors: BrandColors
-    fonts: BrandFonts = Field(default_factory=BrandFonts)
-    # Path relative to the client's assets/ folder.
-    logo: str
+    fonts: dict = Field(default_factory=dict)
+    logo: str | None = None  # seed folders only: logo file name next to brand.json

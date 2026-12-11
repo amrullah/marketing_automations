@@ -34,10 +34,6 @@ class Settings:
         return cls(root=_default_root())
 
     @property
-    def clients_dir(self) -> Path:
-        return self.root / "clients"
-
-    @property
     def templates_dir(self) -> Path:
         return self.root / "templates"
 

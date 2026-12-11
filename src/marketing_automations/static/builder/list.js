@@ -58,11 +58,13 @@ function NewTemplate({ meta, templates, onCreated }) {
 function Costs() {
   const [c, setC] = useState(null);
   useEffect(() => { get("/api/builder/costs").then(setC).catch(() => {}); }, []);
-  if (!c || (!c.per_month.length && !c.per_template.length)) return null;
+  if (!c || (!c.per_month.length && !c.per_template.length && !(c.per_brand || []).length)) return null;
+  const rows = (list) => list.map((t) => html`<tr><td>${t.name}</td><td>${t.calls} calls</td><td class="num">${money(t.cost_micro_usd)}</td></tr>`);
   return html`<section class="panel"><h2>AI cost</h2>
     <div class="two">
       <div><h3>By month</h3><table>${c.per_month.map((m) => html`<tr><td>${m.month}</td><td>${m.calls} calls</td><td class="num">${money(m.cost_micro_usd)}</td></tr>`)}</table></div>
-      <div><h3>By template</h3><table>${c.per_template.map((t) => html`<tr><td>${t.name}</td><td>${t.calls} calls</td><td class="num">${money(t.cost_micro_usd)}</td></tr>`)}</table></div>
+      <div><h3>By template</h3><table>${rows(c.per_template)}</table>
+        ${(c.per_brand || []).length > 0 && html`<h3>By brand</h3><table>${rows(c.per_brand)}</table>`}</div>
     </div>
     <p class="hint">Calculated from prices.toml, never estimated by the AI. Abandoned sessions are included.</p></section>`;
 }

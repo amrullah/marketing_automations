@@ -102,3 +102,28 @@ class CallLog:
                 (template_id,),
             ).fetchall()
         return [dict(r) for r in rows]
+
+    # ---- brands (ADR 0003 #11)
+    def total_for_brand(self, brand_id: str) -> int:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(cost_micro_usd), 0) FROM ai_calls WHERE brand_id = ?", (brand_id,)
+            ).fetchone()
+        return row[0]
+
+    def per_brand(self) -> list[dict]:
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT brand_id, COUNT(*) AS calls, SUM(cost_micro_usd) AS cost_micro_usd FROM ai_calls"
+                " WHERE brand_id IS NOT NULL GROUP BY brand_id ORDER BY cost_micro_usd DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def for_brand(self, brand_id: str) -> list[dict]:
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, feature, requested_model, cost_micro_usd, status FROM ai_calls"
+                " WHERE brand_id = ? ORDER BY id",
+                (brand_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]

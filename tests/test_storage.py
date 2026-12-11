@@ -9,7 +9,7 @@ def _repo(path) -> RunRepository:
 def _run(run_id: str, created: str) -> RunRecord:
     return RunRecord(
         id=run_id,
-        client="wineskin",
+        client="pinespin",
         template_id="minimal_product",
         revision_id="rev1",
         status="partial",

@@ -64,7 +64,18 @@ Start the FastAPI server:
 uv run uvicorn marketing_automations.api.app:get_app --factory
 ```
 
-The API will be available at `http://localhost:8000`.
+The API will be available at `http://localhost:8000`. Pages:
+- `/` — generate images from a template and a brand
+- `/builder` — Template Builder
+- `/brands` — Brand Kits (colours from one client image, curated fonts, logo)
+
+Brands and templates live in the git-ignored `data/` folder; use each page's **Export** to back them up.
+The starter brand (Pinespin) and template are imported from `src/marketing_automations/seeds/` on first start.
+
+To try colour extraction on your own images (local HTML report, no AI):
+```bash
+uv run python scripts/try_extraction.py path/to/images report.html
+```
 
 Access API documentation:
 - **Swagger UI**: `http://localhost:8000/docs`

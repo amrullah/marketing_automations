@@ -7,7 +7,7 @@
 ## Context
 
 The PoC must prove that one fixed template (minimal product showcase) can turn a few content inputs
-into finished, ready-to-post Wineskin images, deterministically and without LLM calls. The stack is
+into finished, ready-to-post Pinespin images, deterministically and without LLM calls. The stack is
 fixed by [CLAUDE.md](../../CLAUDE.md): Python 3.12, FastAPI, Playwright. The decisions below cover
 what remained open. Each favours the smallest option that still proves the concept and does not
 block adding more templates, sizes or clients later.
@@ -69,7 +69,7 @@ paths, timestamps.
 
 ### 7. Brand configuration: `brand.json` + assets folder per client
 ```
-clients/wineskin/
+clients/pinespin/
   brand.json     # colours, font names, logo path
   fonts/
   assets/
@@ -78,8 +78,8 @@ The template reads brand values from this config; none are hard-coded in HTML/CS
 names the client; the engine loads that client's config.
 - **Why:** Adding a second client later requires configuration, not code changes. It matches the
   structure proposed in the brainstorm.
-- **Rejected:** Hard-coding Wineskin into the template.
-- **Note:** The PoC supports only Wineskin, but the brand config is validated (e.g. with Pydantic)
+- **Rejected:** Hard-coding Pinespin into the template.
+- **Note:** The PoC supports only Pinespin, but the brand config is validated (e.g. with Pydantic)
   so missing assets fail clearly at load time.
 
 ### 8. Testing: unit tests + one end-to-end render test
@@ -101,7 +101,7 @@ src/marketing_automations/
 templates/
   minimal_product/   # template.html, template.css
 clients/
-  wineskin/
+  pinespin/
 data/                # git-ignored: uploads, outputs, runs.db
 tests/
 ```

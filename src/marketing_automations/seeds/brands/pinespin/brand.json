@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "Pinespin",
+  "colors": {
+    "primary": "#2B1B12",
+    "secondary": "#EADBC6",
+    "accent": "#8A4B2A",
+    "background": "#F4EBDD",
+    "text": "#2B1B12",
+    "overrides": {
+      "surface": "#EADBC6",
+      "muted_text": "#6B5646",
+      "on_primary": "#F4EBDD"
+    }
+  },
+  "fonts": {},
+  "logo": "logo.svg"
+}

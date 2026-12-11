@@ -58,7 +58,7 @@ def test_full_flow_create_edit_undo_save_generate(settings, product_png):
     tpl = next(t for t in c.get("/api/templates").json() if t["id"] == tid)
     assert tpl["name"] == "Saved name" and {f["key"]: f["max_chars"] for f in tpl["fields"]}["headline"] == 70
 
-    run = c.post("/api/runs", data={"brand": "wineskin", "template_id": tid,
+    run = c.post("/api/runs", data={"brand": "pinespin", "template_id": tid,
                                      "variations": json.dumps([{"headline": "Hi", "cta": "Go"}])},
                  files={"product_image": ("p.png", product_png, "image/png")})
     assert run.status_code == 201 and run.json()["status"] == "passed"
@@ -67,7 +67,7 @@ def test_full_flow_create_edit_undo_save_generate(settings, product_png):
 
     # a later unsaved edit does not change what generation uses
     c.put(f"/api/builder/templates/{tid}/controls", json={"max_chars": {"headline": 10}})
-    over = c.post("/api/runs", data={"brand": "wineskin", "template_id": tid,
+    over = c.post("/api/runs", data={"brand": "pinespin", "template_id": tid,
                                       "variations": json.dumps([{"headline": "x" * 40, "cta": "Go"}])},
                   files={"product_image": ("p.png", product_png, "image/png")})
     assert over.status_code == 201  # still the published version (limit 70)
