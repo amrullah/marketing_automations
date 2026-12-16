@@ -56,6 +56,7 @@ export function Editor({ tid, meta, back }) {
   const [log, setLog] = useState([]);
   const [checks, setChecks] = useState(null);
   const [name, setName] = useState("");
+  const [failedRev, setFailedRev] = useState(null); // revision whose save failed the stress test
   const [lastCost, setLastCost] = useState(null);
 
   const apply = (s) => { setSt(s); setDraft(s.head.settings); setName(s.template.name); };
@@ -94,8 +95,10 @@ export function Editor({ tid, meta, back }) {
     : t.has_unpublished_changes ? ["Saved · unsaved changes", "amber"] : ["Saved", "green"];
 
   const doChecks = async () => setChecks(await run(() => post(`/api/builder/templates/${tid}/checks`)));
-  const doSave = async () => {
-    const out = await run(() => post(`/api/builder/templates/${tid}/save`, { name }));
+  const doSave = async (force = false) => {
+    setFailedRev(null);
+    const out = await run(() => post(`/api/builder/templates/${tid}/save`, { name, force })
+      .catch((e) => { if (e.detail?.stress) setFailedRev(head.id); throw e; }));
     if (out) setChecks(out.stress);
   };
   const rename = async () => { const n = prompt("New name", t.name); if (n && n.trim()) await run(() => post(`/api/builder/templates/${tid}/rename`, { name: n })); };
@@ -134,8 +137,9 @@ export function Editor({ tid, meta, back }) {
         <${Preview} tid=${tid} meta=${meta} head=${head} draft=${draft} dirty=${dirty} />
         <div class="panel savebar"><label>Template name<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
           <button class="secondary" disabled=${busy || dirty} onClick=${doChecks}>Run stress test</button>
-          <button disabled=${busy || dirty} onClick=${doSave}>${t.status === "draft" ? "Save template" : "Save changes"}</button>
-          <p class="hint">Saving runs the stress test (short, long and maximum-length text). It can only be saved when no text overflows. ${dirty ? "Waiting for your latest control change to be recorded…" : ""}</p></div>
+          <button disabled=${busy || dirty} onClick=${() => doSave()}>${t.status === "draft" ? "Save template" : "Save changes"}</button>
+          ${failedRev === head.id && html`<button class="secondary" disabled=${busy || dirty} onClick=${() => doSave(true)}>Save anyway</button>`}
+          <p class="hint">Saving runs the stress test (short, long and maximum-length text). If text overflows, you can fix it or save anyway. ${dirty ? "Waiting for your latest control change to be recorded…" : ""}</p></div>
         <${Checks} result=${checks} />
       </div>
     </div>

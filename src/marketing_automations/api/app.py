@@ -34,6 +34,17 @@ from .schemas import FieldOut, RunOut, TemplateOut, VariationOut
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MAX_VARIATIONS = 3
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+class _RevalidatedStaticFiles(StaticFiles):
+    """UI files the browser must revalidate on every load, so an update never leaves a stale script running."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Only these media folders are served; the database and anything else under media_root never are.
 _PUBLIC_MEDIA = {"runs", "templates", "builder", "brands"}
 
@@ -161,7 +172,7 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'"
         return FileResponse(path, headers=headers)
 
-    app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
+    app.mount("/static", _RevalidatedStaticFiles(directory=_STATIC_DIR), name="static")
     app.mount("/fonts", StaticFiles(directory=FONTS_DIR), name="fonts")  # curated woff2 files, read-only
 
     @app.get("/", include_in_schema=False)

@@ -245,12 +245,13 @@ def build_router(
 
     class SaveIn(BaseModel):
         name: str | None = None
+        force: bool = False
 
     @r.post("/templates/{tid}/save")
     def save(tid: str, body: SaveIn) -> dict:
         def run():
             try:
-                tpl, result = svc.save(tid, body.name)
+                tpl, result = svc.save(tid, body.name, body.force)
             except StressFailed as exc:
                 _, folder = None, f"builder/stress/{tid}"
                 raise HTTPException(422, detail={"message": str(exc), "stress": _stress(exc.result, folder)}) from exc

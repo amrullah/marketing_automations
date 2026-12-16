@@ -174,3 +174,14 @@ def test_missing_price_returns_409_without_calling_ai(settings, tmp_path):
     c = TestClient(create_app(s2, backend=backend))
     r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
     assert r.status_code == 409 and "prices.toml" in r.json()["detail"] and backend.requests == []
+
+
+def test_save_anyway_when_text_overflows(settings):
+    c, _ = make_client(settings, good_answer())
+    tid = new_template(c)["template"]["id"]
+    s = c.get(f"/api/builder/templates/{tid}").json()["head"]["settings"]
+    s["slots"]["headline"].update(min_size=300, max_size=300)
+    c.put(f"/api/builder/templates/{tid}/controls", json={"settings": s})
+    r = c.post(f"/api/builder/templates/{tid}/save", json={"name": "N", "force": True})
+    assert r.status_code == 200 and r.json()["template"]["status"] == "active"
+    assert not r.json()["stress"]["passed"] and r.json()["stress"]["fit_issues"]

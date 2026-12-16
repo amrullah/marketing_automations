@@ -166,7 +166,7 @@ class TemplateRepository:
         return rev
 
     def publish(self, template_id: str, name: str | None = None) -> Template:
-        """Caller must have passed the stress test on the head. Sets published = head, status active."""
+        """Caller must have run the stress test on the head (passed, or overridden by the user). Sets published = head, status active."""
         tpl = self.get(template_id)
         with closing(self._db.connect()) as conn, conn:
             conn.execute(

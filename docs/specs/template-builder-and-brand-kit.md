@@ -115,7 +115,8 @@ propose fixes, which the user can accept or ignore.
 
 ### Saving and managing templates
 
-- A template **can only be saved when the stress test passes**: no text overflows or gets cut off.
+- Saving runs the stress test. If it fails (text overflows or gets cut off), the save stops and
+  shows the results, and the user decides: fix the template or **save anyway**.
   Contrast warnings do not block saving.
 - The user names the template on save. It then **immediately appears in the generate form**.
 - Work in progress is kept as a draft. Changes to a saved template reach the generate form only when
@@ -230,8 +231,7 @@ propose fixes, which the user can accept or ignore.
 - 4–5 preset palettes are enough to show whether a template works for any brand.
 - The curated font list is around 30–50 fonts.
 - The ~5 MB upload limit fits typical screenshots and saved ads.
-- Blocking save until the stress test passes is acceptable. If it frustrates users, it could become
-  a warning instead.
+- A failed stress test is a warning the user can override, not a hard block.
 - A fixed number of benefit points per template (rather than 2–4 per run) is flexible enough.
 - Marking brand-font overflow as failed (rather than falling back to the template's font) is
   acceptable, with the visual brand preview as the only check before generation.

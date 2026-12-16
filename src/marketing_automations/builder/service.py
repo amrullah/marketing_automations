@@ -49,7 +49,7 @@ class RoundRejected(BuilderError):
 
 class StressFailed(BuilderError):
     def __init__(self, result: StressResult) -> None:
-        super().__init__("The template can't be saved yet: some text overflows or is cut off. See the test results.")
+        super().__init__("The stress test failed. Check the results, then fix the template or choose “Save anyway”.")
         self.result = result
 
 
@@ -365,10 +365,13 @@ class BuilderService:
         return png
 
     # ---- saving
-    def save(self, template_id: str, name: str | None = None) -> tuple[Template, StressResult]:
-        """Save = stress test on the head revision, then publish. Contrast warnings never block."""
+    def save(self, template_id: str, name: str | None = None, force: bool = False) -> tuple[Template, StressResult]:
+        """Save = stress test on the head revision, then publish.
+
+        A failed test stops the save unless `force` is set (the user's final call). Contrast warnings never block.
+        """
         result, _ = self.run_checks(template_id)
-        if not result.passed:
+        if not result.passed and not force:
             raise StressFailed(result)
         if name is not None and not name.strip():
             raise BuilderError("Give the template a name.")

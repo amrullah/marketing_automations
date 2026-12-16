@@ -156,7 +156,8 @@ of image the template expects.
   `max_chars`), using the template's default fonts and the matching product sample. It checks fit,
   images and fonts using the PoC validation, plus contrast across all 5 palettes. It returns a grid
   of screenshots.
-- **Save rule:** every fit check must pass. Contrast only shows warnings.
+- **Save rule:** a failed fit check stops the save, and the user can override it (`force: true` on
+  the save request). Contrast only shows warnings.
 - One Chromium per check request, as in ADR 0001. A long-lived browser is deferred until speed
   becomes a problem.
 
