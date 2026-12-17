@@ -172,6 +172,8 @@ of image the template expects.
 - **Undo/history:** undo moves `head_revision_id` back. Any new change creates a child revision of
   the head, so nothing is lost. Control changes are grouped into one revision per commit (slider
   release, or 1 s idle), not one per pixel.
+  *Amended by [ADR 0004](0004-undo-and-edit-history.md): redo added, and history is capped at the
+  latest 100 revisions plus protected ones.*
 - **Draft vs published:** a template exists as a draft from its first AI round, so costs of
   abandoned sessions are attributed to it. **Save** = stress test on the head revision, then set
   `published_revision_id` and status `active`. Generation always uses the published revision, so a
