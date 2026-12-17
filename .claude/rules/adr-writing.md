@@ -1,3 +1,8 @@
+---
+paths:
+  - "docs/adrs/**"
+---
+
 # ADR Writing Rules
 
 Every ADR (Architecture Decision Record) must follow this structure:

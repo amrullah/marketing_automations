@@ -19,9 +19,11 @@ docs/adrs for ADR
 docs/specs for requirement specs
 
 ## Workflow
-- brainstorm to generate requirement spec.
-- Based on requirement spec, generate adr
-- based on requirement spec and and adr write code and tests.
+Each step runs in a fresh session; the doc it writes is the handoff to the next step.
+- `/brainstorm`: product-direction cycle → task list in docs/brainstormings
+- `/spec <task>`: one requirement spec per task → docs/specs
+- `/adr <spec>`: architect trade-offs, user decides → docs/adrs
+- based on requirement spec and adr write code and tests.
 - Verify by running tests. NEVER run Tests with real AI call for small changes. ALWAYS ask permission first.
 
 

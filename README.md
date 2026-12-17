@@ -174,3 +174,40 @@ marketing_automations/
 4. **Data** is validated via Pydantic models
 5. **Result** is stored locally or returned to user
 6. External APIs are queried for inspiration/performance data as needed
+
+## 10. Planning Workflow (Claude Code Skills)
+
+New work goes through three commands, in this order. Run each one in a **fresh session** (or after `/clear`). The document each command writes is the handoff to the next, so nothing else needs to carry over. Switch model with `/model` before running each command.
+
+```
+/brainstorm  →  /spec <task>  →  /adr <spec>  →  build and test
+ (what next?)    (what exactly?)   (how?)
+```
+
+Repeat `/spec` and `/adr` once per task from the brainstorm. If tasks share a technical question, run `/adr` for it first, before their specs.
+
+### `/brainstorm`: choose what to build next
+- **Recommended model:** Opus 5.5. This step relies on judgment more than any other (critiquing ideas, comparing directions), and the context stays small because it doesn't read code.
+- **What it does:** acts as a product manager. It asks clarifying questions, critiques your ideas, offers 2–3 directions, and helps you settle a task list. It saves everything to `docs/brainstormings/YYYY-MM-DD-<topic>.md`. The file records the discussion, the alternatives you rejected and why, the final tasks, and a short Carry-forward summary.
+- **Why:** to decide the direction in one focused sitting, without code or architecture details crowding the conversation. The next cycle reads only the Carry-forward summary, so cycles stay cheap.
+- **What to give it:** real-world input such as customer complaints, things that cost you time, and what you saw while using the tool. Paste it after the command or type it when asked.
+
+### `/spec <task>`: define one task
+- **Recommended model:** Sonnet 5.5. The work is structured (ask questions, then write in an existing format). Switch to Opus if the task is ambiguous or touches several features.
+- **What it does:** acts as a product manager for a single task from the brainstorm. It asks questions about who uses the feature, the main flow, edge cases and what is out of scope. It writes `docs/specs/<name>.md` and links it in the brainstorm's task table. Technical unknowns are listed for the next step, not answered.
+- **Why:** to fix *what* is being built and how you'll know it works, before anyone decides *how*.
+- **What to give it:** a task name or number from the latest brainstorm, for example `/spec 2` or `/spec brand font overflow check`. Be ready to answer questions about users, frequency and edge cases.
+
+### `/adr <spec>`: decide how to build it
+- **Recommended model:** Opus 5.5. A wrong architecture decision is the most expensive mistake in this workflow, and good trade-off analysis needs to catch interactions with earlier ADRs.
+- **What it does:** acts as a software architect. It lists the decisions the spec needs, then offers 2–3 options for each with pros, cons, cost and a recommendation. **It waits for your choice each time.** It writes `docs/adrs/NNNN-<title>.md` only after you've decided everything. It uses the Explore agent to search the code, so file contents stay out of the conversation.
+- **Why:** so technical trade-offs are weighed separately from product thinking, and so you make every decision.
+- **What to give it:** the spec file, for example `/adr docs/specs/my-feature.md`. It also accepts a technical question that several tasks share (flagged "needs cross-cutting ADR" in the brainstorm).
+
+### Then build
+Implement from the spec and ADR in a fresh session, and run the tests as described in CLAUDE.md.
+
+### Good to know
+- All three commands run only when you type them, so they cost nothing in other sessions.
+- Rough context size: a brainstorm 30–60k tokens, a spec 10–25k, an ADR 25–60k.
+- If a command doesn't appear in the slash menu, restart the Claude Code session.

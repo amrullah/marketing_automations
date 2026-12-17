@@ -1682,3 +1682,40 @@ Over time, your reference library inspires new additions to your pattern library
 
 
 https://chatgpt.com/share/6b1904a4-f6d0-83ee-83ea-c36c11cc44a9
+
+----
+
+## Carry-forward
+
+Summary for the next brainstorming cycle. Written 2026-12-17, after the work below was built.
+
+- **Decided and built:**
+  - **Creative pattern library PoC:** reusable HTML/CSS templates filled with content and
+    rendered to PNG by Playwright. Deterministic; no AI per image.
+    ([spec](../specs/creative-pattern-library-poc.md))
+  - **Template Builder (Phase 1):** create and tweak templates without code, starting from a
+    reference ad, with AI cost visible on every call.
+  - **Brand Kit (Phase 2):** brands stored in the database, colours extracted from one image,
+    fonts suggested from a curated list. Phases 1 and 2 share
+    [one spec](../specs/template-builder-and-brand-kit.md).
+- **Changed from this doc's advice:** we built our own FastAPI tool rather than n8n,
+  Creatomate or Bannerbear, and AI is used only at design time, never per image.
+- **Parked:**
+  - **Reference/inspiration library:** search saved references instead of scouting Pinterest
+    by hand. Parked so the template engine came first.
+  - **Ads performance analysis:** a daily Meta and Google Ads report, with Python doing the
+    maths and AI explaining it. Ranked #1 in this doc; not started.
+  - **AI copywriting and AI template selection:** parked until the template library is big
+    enough.
+  - **Batch variations and automatic rejection of bad renders.**
+  - **Square and story sizes:** portrait 1080×1350 only so far.
+  - **Publishing, approval workflow, reel editing, bulk ad upload:** not started.
+- **Open questions:**
+  - Which kind of creative dominates the work: product, text-heavy or lifestyle?
+  - How many creatives are made per month?
+  - Should AI compose new layouts, or only fill fixed templates?
+- **Things to watch:**
+  - How long making a template and setting up a brand kit really take, against the 5-minute
+    brand kit target.
+  - How often brand fonts overflow at generation time.
+  - Where the remaining manual time goes.
