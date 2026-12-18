@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from ..storage.database import Database
 from .pricing import ModelPrice, Usage, cost_micro_usd
 
-FEATURES = ("template_create", "template_edit", "template_suggest", "brand_font_suggest")
+FEATURES = ("template_create", "template_edit", "template_suggest", "brand_font_suggest", "creative_critique")
 STATUSES = ("ok", "invalid_output", "refused", "error")
 
 
@@ -45,6 +45,8 @@ class CallLog:
         revision_id: str | None = None,
         brand_id: str | None = None,
         request_id: str | None = None,
+        creative_id: str | None = None,
+        creative_revision_id: str | None = None,
     ) -> LoggedCall:
         if feature not in FEATURES:
             raise ValueError(f"Unknown feature {feature!r}")
@@ -57,19 +59,26 @@ class CallLog:
             cur = conn.execute(
                 "INSERT INTO ai_calls (created_at, feature, template_id, revision_id, brand_id, requested_model,"
                 " serving_models, input_tokens, output_tokens, cache_write_5m_tokens, cache_write_1h_tokens,"
-                " cache_read_tokens, prices, cost_micro_usd, status, request_id)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " cache_read_tokens, prices, cost_micro_usd, status, request_id, creative_id, creative_revision_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     now, feature, template_id, revision_id, brand_id, requested_model,
                     json.dumps([p.price.model for p in parts]),
                     total("input_tokens"), total("output_tokens"), total("cache_write_5m_tokens"),
                     total("cache_write_1h_tokens"), total("cache_read_tokens"),
                     json.dumps([p.price.snapshot() for p in parts]),
-                    cost, status, request_id,
+                    cost, status, request_id, creative_id, creative_revision_id,
                 ),
             )
             call_id = cur.lastrowid
         return LoggedCall(call_id, now, feature, template_id, cost, status)
+
+    def total_for_creative(self, creative_id: str) -> int:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(cost_micro_usd), 0) FROM ai_calls WHERE creative_id = ?", (creative_id,)
+            ).fetchone()
+        return row[0]
 
     def total_for_template(self, template_id: str) -> int:
         with closing(self._db.connect()) as conn:

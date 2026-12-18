@@ -1,6 +1,6 @@
 # ADR 0005: Generate Page — Live Preview, Instant Checks and AI Critique
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Related spec: [generate-page-preview-and-critique](../specs/generate-page-preview-and-critique.md)
 - Builds on: [ADR 0002](0002-template-builder-architecture.md) (#7 preview, #9 AI, #10 costs,
@@ -331,3 +331,22 @@ These settle ADR 0004's open points for task 1.
   `templates` columns for brand copies belong to task 4, not this migration.
 - **Run tests to change** for decision 9: list them with the exact edits and get the owner's
   confirmation before changing them.
+
+## Notes from the build
+Deviations from the decisions above, found while implementing.
+- **Preview before a draft exists (decision 1):** the spec shows the preview as soon as a brand and a template
+  are chosen, but `POST /api/creatives/{id}/preview` needs a draft. We added `POST /api/creatives/preview`
+  (body: brand, template, values, product image). Both endpoints call one service method, so they compile the
+  same document. The Generate page uses the draft-less one.
+- **"Differ only in asset URLs" (decision 1 and 11):** not exactly. In data mode the compiler also appends a
+  one-line script, `document.fonts.ready.then(function(){window.fitText();});`, because the browser has no
+  Playwright to call `fitText()`. The Renderer makes the same call in file mode. The parity test ignores that
+  line. The Playwright pixel comparison of the preview and the generated image is exact (zero differing pixels),
+  so the tolerance in the open points stays at none.
+- **Product image upload (decision 7):** added `POST /api/creatives/{id}/product-image`, which stores the file
+  content-addressed under `media/creatives/` and records it as one `edit` revision.
+- **Resuming after a reload:** the page keeps the open draft's id in the URL hash (`#draft=<id>`), so a reload
+  returns to it, and undo and redo still work. The Continue list opens any other draft.
+- **Existing test changed:** `test_e2e_render.py::test_api_generates_validated_variations` now sends one
+  variation (decision 9, approved).
+

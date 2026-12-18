@@ -127,7 +127,8 @@ def test_migrations_idempotent_and_poc_rows_rewritten(tmp_path):
     conn.execute("INSERT INTO runs VALUES ('r1','pinespin','minimal_product','passed','product.png','t')")
     conn.execute("INSERT INTO variations VALUES ('r1',1,'H','O','C','passed','[]','variation_1.png')")
     conn.commit()
-    assert migrate(conn) == 3 and migrate(conn) == 3
+    latest = _scripts()[-1][0]
+    assert migrate(conn) == latest and migrate(conn) == latest
     assert conn.execute("SELECT product_image, template_id FROM runs").fetchone() == ("runs/r1/product.png", "minimal_product")
     img, vals = conn.execute("SELECT image, values_json FROM variations").fetchone()
     import json

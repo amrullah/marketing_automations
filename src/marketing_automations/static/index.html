@@ -5,46 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Creative Generator</title>
   <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/builder.css">
+  <link rel="stylesheet" href="/static/generate.css">
 </head>
 <body>
   <nav class="topnav"><a href="/" class="active">Generate</a><a href="/builder">Template Builder</a><a href="/brands">Brand Kits</a></nav>
-  <main>
-    <h1>Creative Generator <small>1080×1350</small></h1>
-
-    <form id="form">
-      <section class="pickers">
-        <div><label for="template">Template</label><select id="template" required></select></div>
-        <div><label for="brand">Brand</label><select id="brand" required></select></div>
-      </section>
-
-      <section id="image-section">
-        <label for="image">Product image <span id="image-hint" class="hint"></span></label>
-        <input id="image" type="file" accept="image/jpeg,image/png,image/webp">
-        <img id="preview" alt="" hidden>
-      </section>
-
-      <section>
-        <div class="row-head">
-          <h2>Variations</h2>
-          <button type="button" id="add" class="secondary">+ Add variation</button>
-        </div>
-        <div id="variations"></div>
-      </section>
-
-      <button type="submit" id="submit">Generate</button>
-      <p id="error" class="error" role="alert" hidden></p>
-    </form>
-
-    <section id="results" hidden>
-      <h2>Results</h2>
-      <div id="grid" class="grid"></div>
-    </section>
-
-    <section id="history-section" hidden>
-      <h2>Previous runs</h2>
-      <ul id="history"></ul>
-    </section>
-  </main>
-  <script src="/static/app.js"></script>
+  <div id="app"></div>
+  <script type="module" src="/static/generate/app.js"></script>
 </body>
 </html>

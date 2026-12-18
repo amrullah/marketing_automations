@@ -1,6 +1,6 @@
 # Spec: Generate Page — Live Preview, Instant Checks and AI Critique
 
-Status: Draft · Date: 2026-12-17 · Follows: [2026-12-17-critique-and-usability.md](../brainstormings/2026-12-17-critique-and-usability.md) (Task 1) · Builds on product decisions in [ADR 0004](../adrs/0004-undo-and-edit-history.md) · Architecture: [ADR 0005](../adrs/0005-generate-page-preview-and-critique.md)
+Status: Built · Date: 2026-12-17 · Follows: [2026-12-17-critique-and-usability.md](../brainstormings/2026-12-17-critique-and-usability.md) (Task 1) · Builds on product decisions in [ADR 0004](../adrs/0004-undo-and-edit-history.md) · Architecture: [ADR 0005](../adrs/0005-generate-page-preview-and-critique.md)
 
 ## Why
 

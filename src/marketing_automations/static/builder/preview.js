@@ -1,23 +1,13 @@
-import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
+import { html, useState } from "../vendor/htm-preact-standalone.module.js";
 import { post, request } from "./api.js";
 
-// One sandboxed iframe (no same-origin access). The server compiles the document; the browser only displays it.
+import { Frame as SharedFrame } from "../common/preview.js";
+
+// The builder's preview: the shared sandboxed frame, loading the builder's own preview document.
 function Frame({ tid, palette, brand, mode, values, productUri, settings, width }) {
-  const [doc, setDoc] = useState("");
-  const [err, setErr] = useState("");
-  const timer = useRef(null);
-  useEffect(() => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {   // debounced ~150 ms
-      try { setDoc(await request("POST", `/api/builder/templates/${tid}/preview`, { palette: brand ? null : palette, brand: brand || null, mode, values, product_uri: productUri, settings })); setErr(""); }
-      catch (e) { setErr(e.message); }
-    }, 150);
-    return () => clearTimeout(timer.current);
-  }, [tid, palette, brand, mode, JSON.stringify(values), productUri, JSON.stringify(settings)]);
-  const k = width / 1080;
-  return html`<div class="frame" style=${`width:${width}px;height:${1350 * k}px`}>
-    ${err ? html`<p class="error">${err}</p>`
-      : html`<iframe sandbox="allow-scripts" srcdoc=${doc} title=${`Preview ${palette || brand}`} style=${`width:1080px;height:1350px;transform:scale(${k});transform-origin:0 0`}></iframe>`}</div>`;
+  const load = () => request("POST", `/api/builder/templates/${tid}/preview`, { palette: brand ? null : palette, brand: brand || null, mode, values, product_uri: productUri, settings });
+  return html`<${SharedFrame} load=${load} width=${width} title=${`Preview ${palette || brand}`}
+    deps=${[tid, palette, brand, mode, JSON.stringify(values), productUri, JSON.stringify(settings)]} />`;
 }
 
 export function Preview({ tid, meta, head, draft }) {

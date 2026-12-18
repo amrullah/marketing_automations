@@ -49,3 +49,33 @@ def product_png() -> bytes:
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return buf.getvalue()
+
+
+@pytest.fixture
+def live_server(settings: Settings):
+    """Serve the app on a local port in a thread, for Playwright. Call with the fake AI answers to replay."""
+    import socket
+    import threading
+    import time
+
+    import uvicorn
+
+    from tests.fakes import FakeBackend
+
+    servers: list[uvicorn.Server] = []
+
+    def start(*answers) -> str:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        app = create_app(settings, backend=FakeBackend(*answers))
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        threading.Thread(target=server.run, daemon=True).start()
+        while not server.started:
+            time.sleep(0.02)
+        servers.append(server)
+        return f"http://127.0.0.1:{port}"
+
+    yield start
+    for server in servers:
+        server.should_exit = True

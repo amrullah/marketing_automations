@@ -27,6 +27,7 @@ class RunRecord:
     created_at: str
     variations: list[VariationRecord]
     brand_revision_id: str | None = None  # None for runs made before brands had revisions ("unknown")
+    creative_revision_id: str | None = None  # the draft revision this came from; None for older runs
 
 
 class RunRepository:
@@ -37,9 +38,9 @@ class RunRepository:
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
                 "INSERT INTO runs (id, client, template, template_id, revision_id, brand_revision_id, status,"
-                " product_image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " product_image, created_at, creative_revision_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (run.id, run.client, run.template_id, run.template_id, run.revision_id, run.brand_revision_id,
-                 run.status, run.product_image or "", run.created_at),
+                 run.status, run.product_image or "", run.created_at, run.creative_revision_id),
             )
             conn.executemany(
                 "INSERT INTO variations (run_id, idx, values_json, status, issues, image) VALUES (?, ?, ?, ?, ?, ?)",
@@ -70,5 +71,5 @@ class RunRepository:
                 VariationRecord(v["idx"], json.loads(v["values_json"]), v["status"], json.loads(v["issues"]), v["image"])
                 for v in vrows
             ],
-            brand_revision_id=row["brand_revision_id"],
+            brand_revision_id=row["brand_revision_id"], creative_revision_id=row["creative_revision_id"],
         )

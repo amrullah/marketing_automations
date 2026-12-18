@@ -35,3 +35,17 @@ class FakeBackend:
         if isinstance(answer, AIResult):
             return answer
         return AIResult(answer, [UsagePart(self.model, self.usage)], request_id="req_fake", stop_reason="end_turn")
+
+
+def review_answer(**suggestions) -> dict:
+    """A valid five-item rubric answer. `suggestions` maps item key -> list of (field, suggested)."""
+    keys = ("hook", "cta", "visual_style", "text_amount", "pushiness")
+    return {"items": [
+        {
+            "key": k,
+            "verdict": "needs_work" if suggestions.get(k) else "fine",
+            "why": f"{k} verdict.",
+            "suggestions": [{"field": f, "suggested": s} for f, s in suggestions.get(k, [])],
+        }
+        for k in keys
+    ]}

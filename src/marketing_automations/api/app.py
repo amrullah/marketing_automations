@@ -11,7 +11,11 @@ from ..ai.backend import AIBackend, AnthropicBackend
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..builder.service import BuilderService
+from ..creatives.service import CreativeService
+from ..storage.app_settings import AppSettingsRepository
+from ..storage.creatives import CreativeRepository
 from .brands import build_brand_router
+from .creatives import build_creatives_router
 from .builder import build_router
 from ..brand.resolve import BrandError, BrandNotAvailable
 from ..brand.service import BrandService
@@ -32,7 +36,6 @@ from ..storage.templates import TemplateRepository
 from .schemas import FieldOut, RunOut, TemplateOut, VariationOut
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-MAX_VARIATIONS = 3
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
@@ -46,7 +49,7 @@ class _RevalidatedStaticFiles(StaticFiles):
 
 
 # Only these media folders are served; the database and anything else under media_root never are.
-_PUBLIC_MEDIA = {"runs", "templates", "builder", "brands"}
+_PUBLIC_MEDIA = {"runs", "templates", "builder", "brands", "creatives"}
 
 
 def _to_out(run: RunRecord, settings: Settings) -> RunOut:
@@ -54,6 +57,7 @@ def _to_out(run: RunRecord, settings: Settings) -> RunOut:
     return RunOut(
         id=run.id, brand=run.client, template_id=run.template_id, revision_id=run.revision_id,
         brand_revision_id=run.brand_revision_id,
+        creative_revision_id=run.creative_revision_id,
         status=run.status, created_at=run.created_at, product_image_url=url(run.product_image),
         variations=[
             VariationOut(index=v.idx, values=v.values, status=v.status, issues=v.issues, image_url=url(v.image))
@@ -95,6 +99,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     app.state.settings, app.state.db, app.state.templates = settings, db, templates
     app.state.builder, app.state.brands = builder, brand_repo
     app.include_router(build_router(settings, templates, calls, builder, brand_repo))
+    creative_repo = CreativeRepository(db)
+    creative_svc = CreativeService(settings, creative_repo, repo, templates, brand_repo, calls, prices, backend)
+    app.include_router(build_creatives_router(creative_svc, creative_repo, AppSettingsRepository(db),
+                                              lambda run: _to_out(run, settings)))
     app.include_router(build_brand_router(settings, brand_repo, templates, calls, brand_svc, backend is not None))
 
     @app.get("/api/templates", response_model=list[TemplateOut])
@@ -125,8 +133,8 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             raise HTTPException(422, detail="variations must be valid JSON") from exc
         if not isinstance(parsed, list) or not all(isinstance(v, dict) for v in parsed):
             raise HTTPException(422, detail="variations must be a list of objects")
-        if not 1 <= len(parsed) <= MAX_VARIATIONS:
-            raise HTTPException(422, detail=f"Provide 1 to {MAX_VARIATIONS} variations")
+        if len(parsed) != 1:  # one creative per draft (ADR 0005 #9)
+            raise HTTPException(422, detail="Provide exactly 1 variation")
 
         data = None
         if product_image is not None and product_image.filename:
@@ -182,6 +190,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     @app.get("/builder", include_in_schema=False)
     def builder_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "builder.html")
+
+    @app.get("/settings", include_in_schema=False)
+    def settings_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "settings.html")
 
     @app.get("/brands", include_in_schema=False)
     def brands_page() -> FileResponse:

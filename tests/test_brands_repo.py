@@ -85,7 +85,7 @@ def test_migration_0003_adds_brands_and_leaves_old_runs_unknown(tmp_path):
     conn.execute("INSERT INTO runs (id, client, template, status, product_image, created_at, template_id, revision_id)"
                  " VALUES ('r1','pinespin','minimal_product','passed','','t','minimal_product','rev1')")
     conn.commit()
-    assert migrate(conn) == 3
+    assert migrate(conn) == _scripts()[-1][0]
     assert conn.execute("SELECT client, brand_revision_id FROM runs").fetchone() == ("pinespin", None)
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"brands", "brand_revisions"} <= tables

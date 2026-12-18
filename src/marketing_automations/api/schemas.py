@@ -15,6 +15,7 @@ class RunOut(BaseModel):
     template_id: str
     revision_id: str
     brand_revision_id: str | None = None
+    creative_revision_id: str | None = None
     status: str
     created_at: str
     product_image_url: str | None

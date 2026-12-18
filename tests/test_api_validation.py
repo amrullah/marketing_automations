@@ -28,6 +28,12 @@ def test_too_many_variations(client, product_png):
     assert r.status_code == 422
 
 
+def test_two_variations_rejected_one_per_draft(client, product_png):
+    # ADR 0005 #9: a run takes exactly one variation.
+    r = _post(client, product_png, GOOD * 2)
+    assert r.status_code == 422
+
+
 def test_no_variations(client, product_png):
     assert _post(client, product_png, []).status_code == 422
 

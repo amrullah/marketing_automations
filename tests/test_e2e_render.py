@@ -11,8 +11,7 @@ from marketing_automations.engine.validation import validate_render
 
 def test_api_generates_validated_variations(client, settings, product_png):
     variations = [
-        {"headline": "Style That Speaks", "offer": "Starting at ₹899", "cta": "Shop Now"},
-        # Long text exercises shrink-to-fit.
+        # Long text exercises shrink-to-fit. A run takes one variation (ADR 0005 #9).
         {
             "headline": "The thoughtfully crafted leather wallet he will actually carry every day",
             "offer": "Premium full-grain leather · Code WELCOME10 for 10% off",
@@ -30,7 +29,7 @@ def test_api_generates_validated_variations(client, settings, product_png):
     run = resp.json()
     assert run["status"] == "passed", run
     assert run["template_id"] == "minimal_product" and run["revision_id"]
-    assert len(run["variations"]) == 2
+    assert len(run["variations"]) == 1
 
     for v in run["variations"]:
         assert v["issues"] == []

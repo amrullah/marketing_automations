@@ -92,3 +92,29 @@ def test_suggest_a_font_with_the_real_ai(tmp_path):
     assert cost > 0 and rows and rows[-1]["status"] == "ok"
     print(f"\nLIVE FONT SUGGEST: cost=${cost / 1_000_000:.4f} heading={[s['font_id'] for s in out['heading']]} "
           f"body={[s['font_id'] for s in out['body']]}")
+
+
+def test_review_a_creative_with_the_real_ai(tmp_path):
+    """One real critique of a draft: five rubric items, valid suggestions, a logged cost. Costs about $0.10-0.15."""
+    from fastapi.testclient import TestClient
+
+    from marketing_automations.api.app import create_app
+
+    load_dotenv(REPO_ROOT / ".env")
+    try:
+        backend = AnthropicBackend()
+    except Exception as exc:
+        pytest.skip(f"No usable Anthropic client: {exc}")
+    if not backend.client.api_key and not backend.client.auth_token:
+        pytest.skip("No ANTHROPIC_API_KEY found in the environment or .env")
+
+    settings = Settings(root=REPO_ROOT, data_dir=tmp_path / "data")
+    client = TestClient(create_app(settings, backend=backend))
+    values = {"headline": "Our wallet is the best wallet you will ever buy, guaranteed", "offer": "50% off today only!!!", "cta": "Buy now"}
+    draft = client.post("/api/creatives", json={"brand": "pinespin", "template_id": "minimal_product", "values": values}).json()
+    r = client.post(f"/api/creatives/{draft['id']}/review")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [i["key"] for i in body["items"]] == ["hook", "cta", "visual_style", "text_amount", "pushiness"]
+    assert body["cost_micro_usd"] > 0
+    print(f"\nreview cost: ${body['cost_micro_usd'] / 1e6:.4f}")

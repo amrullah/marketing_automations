@@ -9,13 +9,13 @@ from datetime import datetime, timezone
 
 from ..ai.images import InvalidImage, check_image
 from ..brand.resolve import load_brand
-from ..builder.compiler import CompileInput, compile_document
 from ..builder.fields import CATALOG
 from ..builder.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.db import RunRecord, RunRepository, VariationRecord
 from ..storage.templates import TemplateRepository
+from .compose import creative_document
 from .renderer import Renderer, RenderError
 from .validation import validate_render
 from .values import validate_values
@@ -49,6 +49,7 @@ def create_run(
     template_id: str,
     image_bytes: bytes | None,
     variations: list[dict],
+    creative_revision_id: str | None = None,
 ) -> RunRecord:
     # Generation always uses the published revision, so a half-finished edit is never used.
     if not templates.exists(template_id):
@@ -79,15 +80,11 @@ def create_run(
         product_uri = f"{run_uri}/product{ext}"
         settings.media_path(product_uri).write_bytes(image_bytes)
 
-    colors = brand.color_set()
     records: list[VariationRecord] = []
     with Renderer() as renderer:
         for idx, values in enumerate(clean, start=1):
-            html = compile_document(CompileInput(
-                html=revision.html, css=revision.css, settings=tsettings, values=values, colors=colors,
-                product_image=settings.media_path(product_uri) if product_uri else None,
-                logo=brand.logo_path, brand_fonts=brand.fonts,
-            ))
+            html = creative_document(revision, brand, values,
+                                     settings.media_path(product_uri) if product_uri else None, "file")
             html_path = settings.media_path(f"{run_uri}/variation_{idx}.html")
             png_uri = f"{run_uri}/variation_{idx}.png"
             html_path.write_text(html, encoding="utf-8")
@@ -103,7 +100,7 @@ def create_run(
     passed = sum(r.status == "passed" for r in records)
     status = "passed" if passed == len(records) else ("failed" if passed == 0 else "partial")
     run = RunRecord(run_id, brand_id, template_id, revision.id, status, product_uri, created.isoformat(), records,
-                    brand_revision_id=brand.revision_id)
+                    brand_revision_id=brand.revision_id, creative_revision_id=creative_revision_id)
     repo.save(run)
     return run
 
