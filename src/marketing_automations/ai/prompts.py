@@ -71,9 +71,12 @@ settings = {{
   "default_fonts": {{"heading": <font id>, "body": <font id>}},
   "slots": {{"<text field>": {{"font_role": "heading"|"body", "font_locked": bool, "locked_font_id": <font id>|null,
       "max_size": px, "min_size": px, "weight": 400|700, "align": "left"|"center"|"right", "letter_spacing": em,
-      "line_height": number, "text_case": "none"|"upper"|"lower"|"capitalize"}}}},
+      "line_height": number, "text_case": "none"|"upper"|"lower"|"capitalize",
+      "fit": "shrink"|"fixed" (fixed = one font size, text never shrinks: then min_size must equal max_size)}}}},
+  "layout": {{"<text field>": {{"dx": px, "dy": px, "w": px|null, "h": px|null}}}},  (offset from where the markup places the element, and an
+      optional box size, in canvas px; the owner may have placed elements by hand, so keep their entries unless asked to re-layout)
   "product_image": {{"position": one of {sorted(POSITION_PRESETS)}, "offset_x": px, "offset_y": px, "scale": 0.3-2.0}},
-  "logo": {{"corner": "top_left"|"top_right"|"bottom_left"|"bottom_right", "height": px, "margin": px}},
+  "logo": {{"corner": "top_left"|"top_right"|"bottom_left"|"bottom_right", "height": px, "margin": px, "offset_x": px, "offset_y": px}},
   "hidden": [names of data-optional elements to hide]
 }}
 Give every text slot a slots entry with a good max_size (px) and min_size. Lock a font (font_locked) only for a decorative display font

@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 
 from .database import Database
 
-SOURCES = ("ai_create", "ai_edit", "ai_suggest", "controls", "import", "seed")
+SOURCES = ("ai_create", "ai_edit", "ai_suggest", "controls", "drag", "import", "seed")
+KEEP_REVISIONS = 100  # newest revisions kept per template, plus protected ones (ADR 0004 #7)
 
 
 class TemplateNotFound(Exception):
@@ -18,6 +19,10 @@ class TemplateNotFound(Exception):
 
 
 class NothingToUndo(Exception):
+    pass
+
+
+class NothingToRedo(Exception):
     pass
 
 
@@ -148,7 +153,19 @@ class TemplateRepository:
                                   manifest, note, now)
             conn.execute("UPDATE templates SET head_revision_id = ?, updated_at = ? WHERE id = ?",
                          (rid, now, template_id))
+            self._prune(conn, template_id)
         return self.get_revision(rid)
+
+    def can_redo(self, template_id: str) -> bool:
+        with closing(self._db.connect()) as conn:
+            return self._newest_child(conn, self.get(template_id).head_revision_id) is not None
+
+    def redo(self, template_id: str) -> Revision:
+        with closing(self._db.connect()) as conn:
+            child = self._newest_child(conn, self.get(template_id).head_revision_id)
+        if child is None:
+            raise NothingToRedo("Nothing to redo")
+        return self.go_to(template_id, child)
 
     def undo(self, template_id: str) -> Revision:
         head = self.head(template_id)
@@ -208,6 +225,36 @@ class TemplateRepository:
                          (image_uri, thumb_uri, template_id))
 
     # ---- internals
+    @staticmethod
+    def _newest_child(conn, revision_id: str) -> str | None:
+        row = conn.execute("SELECT id FROM template_revisions WHERE parent_id = ? ORDER BY created_at DESC, rowid DESC"
+                           " LIMIT 1", (revision_id,)).fetchone()
+        return None if row is None else row["id"]
+
+    @staticmethod
+    def _prune(conn, template_id: str) -> None:
+        """Keep the newest KEEP_REVISIONS plus head, published and run revisions; re-point orphaned children."""
+        rows = conn.execute("SELECT id, parent_id FROM template_revisions WHERE template_id = ?"
+                            " ORDER BY created_at DESC, rowid DESC", (template_id,)).fetchall()
+        if len(rows) <= KEEP_REVISIONS:
+            return
+        tpl = conn.execute("SELECT head_revision_id, published_revision_id FROM templates WHERE id = ?",
+                           (template_id,)).fetchone()
+        keep = {r["id"] for r in rows[:KEEP_REVISIONS]} | {tpl["head_revision_id"], tpl["published_revision_id"]}
+        keep |= {r["revision_id"] for r in conn.execute(
+            "SELECT DISTINCT revision_id FROM runs WHERE template_id = ?", (template_id,))}
+        parent = {r["id"]: r["parent_id"] for r in rows}
+        gone = [i for i in parent if i not in keep]
+        for rid in keep & parent.keys():
+            p = parent[rid]
+            while p is not None and p not in keep:
+                p = parent.get(p)
+            if p != parent[rid]:
+                conn.execute("UPDATE template_revisions SET parent_id = ? WHERE id = ?", (p, rid))
+        marks = ",".join("?" * len(gone))
+        conn.execute(f"UPDATE ai_calls SET revision_id = NULL WHERE revision_id IN ({marks})", gone)
+        conn.execute(f"DELETE FROM template_revisions WHERE id IN ({marks})", gone)
+
     @staticmethod
     def _check_source(source: str) -> None:
         if source not in SOURCES:

@@ -43,6 +43,22 @@ class Apply(BaseModel):
     suggestion_ids: list[str]
 
 
+def _aid(lo: int, hi: int):
+    return Field(ge=lo, le=hi)
+
+
+class LayoutAids(BaseModel):
+    """Drag-and-resize aids in canvas px (ADR 0006 #5)."""
+    snap_px: StrictInt = _aid(0, 100)
+    nudge_px: StrictInt = _aid(1, 100)
+    nudge_shift_px: StrictInt = _aid(1, 500)
+    min_box_px: StrictInt = _aid(1, 500)
+    safe_margin_px: StrictInt = _aid(0, 540)
+
+
+DEFAULT_AIDS = LayoutAids(snap_px=8, nudge_px=1, nudge_shift_px=10, min_box_px=40, safe_margin_px=40)
+
+
 class InstantChecks(BaseModel):
     hook_max_words: StrictInt = LIMIT
     cta_max_words: StrictInt = LIMIT
@@ -89,6 +105,15 @@ def build_creatives_router(
     @router.put("/api/settings/instant-checks")
     def put_checks(body: InstantChecks) -> dict:
         app_settings.set("instant_checks", body.model_dump())
+        return body.model_dump()
+
+    @router.get("/api/settings/layout-aids")
+    def get_aids() -> dict:
+        return {**DEFAULT_AIDS.model_dump(), **(app_settings.get("layout_aids") or {})}
+
+    @router.put("/api/settings/layout-aids")
+    def put_aids(body: LayoutAids) -> dict:
+        app_settings.set("layout_aids", body.model_dump())
         return body.model_dump()
 
     # ---- drafts

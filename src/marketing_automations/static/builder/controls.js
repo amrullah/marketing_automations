@@ -1,4 +1,5 @@
 import { html, useMemo } from "../vendor/htm-preact-standalone.module.js";
+import { setFit } from "./layout.js";
 
 const CATS = ["sans", "serif", "script", "display"];
 const TEXT = new Set(["text", "rating"]);
@@ -9,8 +10,8 @@ function FontSelect({ meta, value, onChange, allowEmpty }) {
     ${CATS.map((c) => html`<optgroup label=${c}>${meta.fonts.filter((f) => f.category === c).map((f) => html`<option value=${f.id}>${f.family}</option>`)}</optgroup>`)}
   </select>`;
 }
-const Range = ({ label, min, max, step = 1, value, onInput, onCommit }) => html`<label class="range">${label} <output>${value}</output>
-  <input type="range" min=${min} max=${max} step=${step} value=${value} onInput=${(e) => onInput(+e.target.value)} onChange=${(e) => onCommit(+e.target.value)} /></label>`;
+const Range = ({ label, min, max, step = 1, value, onInput, onCommit, testid }) => html`<label class="range">${label} <output>${value}</output>
+  <input type="range" data-testid=${testid} min=${min} max=${max} step=${step} value=${value} onInput=${(e) => onInput(+e.target.value)} onChange=${(e) => onCommit(+e.target.value)} /></label>`;
 
 export function Controls({ meta, head, draft, onChange }) {
   const s = draft;
@@ -31,11 +32,18 @@ export function Controls({ meta, head, draft, onChange }) {
     o[path.at(-1)] = value;
     onChange(next, opts);
   };
-  const slot = (k) => ({ font_role: "body", font_locked: false, locked_font_id: null, max_size: 48, min_size: 20, weight: 400, align: "left", letter_spacing: 0, line_height: 1.2, text_case: "none", ...(s.slots[k] || {}) });
+  const slot = (k) => ({ font_role: "body", font_locked: false, locked_font_id: null, max_size: 48, min_size: 20, weight: 400, align: "left", letter_spacing: 0, line_height: 1.2, text_case: "none", fit: "shrink", ...(s.slots[k] || {}) });
   const setSlot = (k, field, v, opts) => set(["slots", k, field], v, opts) || null;
   const slotUpdate = (k, field, v, opts) => {
     const next = JSON.parse(JSON.stringify(s)); next.slots[k] = { ...slot(k), [field]: v }; onChange(next, opts);
   };
+  const setBox = (k, field, raw) => {      // dragging writes the same values (ADR 0006 #1)
+    const next = JSON.parse(JSON.stringify(s)); next.layout = next.layout || {};
+    const b = { dx: 0, dy: 0, w: null, h: null, ...(next.layout[k] || {}) };
+    b[field] = raw === "" ? null : Math.round(Number(raw));
+    next.layout[k] = b; onChange(next, { now: true });
+  };
+  const resetBox = (k) => { const next = JSON.parse(JSON.stringify(s)); delete next.layout[k]; onChange(next, { now: true }); };
   const maxChars = (k, v) => onChange(s, { now: true, extra: { max_chars: { [k]: v } } });
 
   return html`<div class="panel controls"><h3>Controls <small>instant, no AI</small></h3>
@@ -45,8 +53,17 @@ export function Controls({ meta, head, draft, onChange }) {
       <p class="hint">A brand's own fonts replace these, except where a text style is locked below.</p></details>
     <details open><summary>Text</summary>
       ${textKeys.map((f) => { const k = f.key, x = slot(k); return html`<fieldset><legend>${fieldKind(k).label}</legend>
-        <${Range} label="Max size" min=${12} max=${200} value=${x.max_size} onInput=${(v) => slotUpdate(k, "max_size", v)} onCommit=${(v) => slotUpdate(k, "max_size", v, { now: true })} />
-        <${Range} label="Min size" min=${8} max=${x.max_size} value=${Math.min(x.min_size, x.max_size)} onInput=${(v) => slotUpdate(k, "min_size", v)} onCommit=${(v) => slotUpdate(k, "min_size", v, { now: true })} />
+        <label>Text size <select data-testid=${`ctl-${k}-fit`} value=${x.fit} onChange=${(e) => onChange(setFit(s, k, e.target.value), { now: true })}>
+          <option value="shrink">Shrink to fit</option><option value="fixed">Fixed size</option></select></label>
+        ${x.fit === "fixed"
+          ? html`<${Range} label="Font size" min=${6} max=${200} value=${x.max_size} testid=${`ctl-${k}-font-size`}
+              onInput=${(v) => onChange(setFit(s, k, "fixed", v))} onCommit=${(v) => onChange(setFit(s, k, "fixed", v), { now: true })} />`
+          : html`<${Range} label="Max size" min=${12} max=${200} value=${x.max_size} onInput=${(v) => slotUpdate(k, "max_size", v)} onCommit=${(v) => slotUpdate(k, "max_size", v, { now: true })} />
+        <${Range} label="Min size" min=${8} max=${x.max_size} value=${Math.min(x.min_size, x.max_size)} onInput=${(v) => slotUpdate(k, "min_size", v)} onCommit=${(v) => slotUpdate(k, "min_size", v, { now: true })} />`}
+        <div class="grid2">${[["dx", "Across (px)"], ["dy", "Down (px)"], ["w", "Box width (px)"], ["h", "Box height (px)"]].map(([f, label]) => html`<label>${label}
+          <input type="number" data-testid=${`ctl-${k}-${f}`} placeholder=${f === "w" || f === "h" ? "auto" : "0"} value=${s.layout?.[k]?.[f] ?? (f === "w" || f === "h" ? "" : 0)}
+            onChange=${(e) => setBox(k, f, e.target.value)} /></label>`)}</div>
+        ${s.layout?.[k] && html`<button class="link" data-testid=${`ctl-${k}-reset`} onClick=${() => resetBox(k)}>Reset position and box</button>`}
         <div class="grid2">
           <label>Uses <select value=${x.font_role} onChange=${(e) => slotUpdate(k, "font_role", e.target.value, { now: true })}><option value="heading">Heading font</option><option value="body">Body font</option></select></label>
           <label>Weight <select value=${x.weight} onChange=${(e) => slotUpdate(k, "weight", +e.target.value, { now: true })}><option value="400">Regular</option><option value="700">Bold</option></select></label>

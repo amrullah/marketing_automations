@@ -29,9 +29,12 @@ class SlotSettings(BaseModel):
     letter_spacing: float = Field(default=0.0, ge=-0.1, le=0.5)  # em
     line_height: float = Field(default=1.2, ge=0.8, le=2.5)
     text_case: Literal["none", "upper", "lower", "capitalize"] = "none"
+    fit: Literal["shrink", "fixed"] = "shrink"  # "fixed": one font size, text never shrinks (ADR 0006 #3)
 
     @model_validator(mode="after")
     def _check(self) -> "SlotSettings":
+        if self.fit == "fixed" and self.min_size != self.max_size:
+            raise ValueError("a fixed-size slot needs min_size == max_size")
         if self.min_size > self.max_size:
             raise ValueError("min_size must not exceed max_size")
         if self.font_locked and self.locked_font_id:
@@ -50,6 +53,16 @@ class LogoSettings(BaseModel):
     corner: Literal[LOGO_CORNERS] = "top_left"  # type: ignore[valid-type]
     height: int = Field(default=56, ge=16, le=200)
     margin: int = Field(default=48, ge=0, le=200)
+    offset_x: int = Field(default=0, ge=-1080, le=1080)
+    offset_y: int = Field(default=0, ge=-1350, le=1350)
+
+
+class ElementLayout(BaseModel):
+    """Where the owner put a text element: an offset from the template's own place, and an optional box."""
+    dx: int = Field(default=0, ge=-2160, le=2160)
+    dy: int = Field(default=0, ge=-2700, le=2700)
+    w: int | None = Field(default=None, ge=1, le=2160)
+    h: int | None = Field(default=None, ge=1, le=2700)
 
 
 class TemplateSettings(BaseModel):
@@ -59,6 +72,7 @@ class TemplateSettings(BaseModel):
     slots: dict[str, SlotSettings] = Field(default_factory=dict)
     product_image: ProductImageSettings = Field(default_factory=ProductImageSettings)
     logo: LogoSettings = Field(default_factory=LogoSettings)
+    layout: dict[str, ElementLayout] = Field(default_factory=dict)  # text slot -> offset and box
     hidden: list[str] = Field(default_factory=list)  # names of data-optional elements that are hidden
 
     @model_validator(mode="after")
@@ -68,6 +82,9 @@ class TemplateSettings(BaseModel):
         for key in self.slots:
             if key not in TEXT_FIELDS:
                 raise ValueError(f"'{key}' is not a text field")
+        for key in self.layout:
+            if key not in TEXT_FIELDS:
+                raise ValueError(f"layout: '{key}' is not a text field")
         return self
 
     def slot(self, key: str) -> SlotSettings:

@@ -134,3 +134,59 @@ def test_migrations_idempotent_and_poc_rows_rewritten(tmp_path):
     import json
     assert img == "runs/r1/variation_1.png"
     assert json.loads(vals) == {"headline": "H", "offer": "O", "cta": "C"}
+
+
+# ---- ADR 0006 #4: drag source, redo, pruning, migration 0005
+def _repo(settings):
+    from marketing_automations.storage.database import Database
+    from marketing_automations.storage.templates import TemplateRepository
+    return TemplateRepository(Database(settings.db_path))
+
+
+def _make(repo):
+    return repo.create(name="T", style="minimal_product", source="seed", html="<p/>", css="", settings={}, manifest={})
+
+
+def _add(repo, tid, i, source="drag"):
+    return repo.add_revision(tid, source=source, html="<p/>", css="", settings={"i": i}, manifest={})
+
+
+def test_drag_source_and_redo_follow_newest_child(settings):
+    from marketing_automations.storage.templates import NothingToRedo
+    repo = _repo(settings)
+    tpl, first = _make(repo)
+    a = _add(repo, tpl.id, 1)
+    assert repo.can_redo(tpl.id) is False
+    repo.undo(tpl.id)
+    assert repo.can_redo(tpl.id) is True
+    b = _add(repo, tpl.id, 2)            # a new edit after undo: redo follows the new line
+    repo.undo(tpl.id)
+    assert repo.redo(tpl.id).id == b.id
+    with __import__("pytest").raises(NothingToRedo):
+        repo.redo(tpl.id)
+    assert a.id != b.id
+
+
+def test_pruning_keeps_100_newest_head_published_and_runs(settings):
+    from contextlib import closing
+    repo = _repo(settings)
+    tpl, first = _make(repo)
+    repo.publish(tpl.id)                 # the first revision is the published one: protected
+    revs = [_add(repo, tpl.id, i) for i in range(1, 6)]
+    with closing(repo._db.connect()) as conn, conn:   # a run used revision 5
+        conn.execute("INSERT INTO runs (id, client, template, status, product_image, created_at, template_id, revision_id)"
+                     " VALUES ('r1','c','t','passed','p','x',?,?)", (tpl.id, revs[4].id))
+    revs += [_add(repo, tpl.id, i) for i in range(6, 126)]
+    ids = {r.id for r in repo.history(tpl.id)}
+    assert first.id in ids and revs[-1].id in ids and revs[4].id in ids and len(ids) == 102  # 100 newest + published + run
+    assert repo.head(tpl.id).id == revs[-1].id
+    # children of deleted revisions point to the nearest surviving ancestor (or None)
+    survivors = repo.history(tpl.id)
+    assert all(r.parent_id is None or r.parent_id in ids for r in survivors)
+
+
+def test_migration_0005_keeps_rows_and_allows_new_sources(settings):
+    repo = _repo(settings)
+    tpl, rev = _make(repo)
+    assert repo.get_revision(rev.id).source == "seed"
+    assert _add(repo, tpl.id, 1, "drag").source == "drag"

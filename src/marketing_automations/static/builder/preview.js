@@ -1,16 +1,18 @@
-import { html, useState } from "../vendor/htm-preact-standalone.module.js";
+import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
 import { post, request } from "./api.js";
 
 import { Frame as SharedFrame } from "../common/preview.js";
+import { Overlay } from "./overlay.js";
+import { warnings } from "./layout.js";
 
 // The builder's preview: the shared sandboxed frame, loading the builder's own preview document.
-function Frame({ tid, palette, brand, mode, values, productUri, settings, width }) {
-  const load = () => request("POST", `/api/builder/templates/${tid}/preview`, { palette: brand ? null : palette, brand: brand || null, mode, values, product_uri: productUri, settings });
-  return html`<${SharedFrame} load=${load} width=${width} title=${`Preview ${palette || brand}`}
+function Frame({ tid, palette, brand, mode, values, productUri, settings, width, nextToken, testid, overlay }) {
+  const load = () => request("POST", `/api/builder/templates/${tid}/preview`, { palette: brand ? null : palette, brand: brand || null, mode, values, product_uri: productUri, settings, token: nextToken ? nextToken() : "" });
+  return html`<${SharedFrame} load=${load} width=${width} title=${`Preview ${palette || brand}`} testid=${testid} overlay=${overlay}
     deps=${[tid, palette, brand, mode, JSON.stringify(values), productUri, JSON.stringify(settings)]} />`;
 }
 
-export function Preview({ tid, meta, head, draft }) {
+export function Preview({ tid, meta, head, draft, aids, onLive, onCommit, onNudge }) {
   const [palette, setPalette] = useState("light");
   const [brand, setBrand] = useState("");
   const [mode, setMode] = useState("long");
@@ -26,6 +28,17 @@ export function Preview({ tid, meta, head, draft }) {
     try { const r = await request("POST", `/api/builder/templates/${tid}/sample-image`, fd); setProductUri(r.uri); } catch (err) { alert(err.message); }
   };
   const common = { tid, brand, mode, values, productUri, settings: draft };
+
+  // The preview document reports each element's rectangle; only the latest load's report is used.
+  const seq = useRef(0), latest = useRef("");
+  const [rects, setRects] = useState({});
+  const nextToken = () => (latest.current = String(++seq.current));
+  useEffect(() => {
+    const on = (e) => { if (e.data?.type === "layout-rects" && e.data.token === latest.current) setRects(e.data.rects); };
+    window.addEventListener("message", on);
+    return () => window.removeEventListener("message", on);
+  }, []);
+  const warn = warnings(rects, aids.safe_margin_px);
   return html`<div class="panel preview"><div class="row-head"><h3>Preview</h3>
       <label class="inline">Text length
         <select value=${mode} onChange=${(e) => setMode(e.target.value)}><option value="short">Short</option><option value="long">Long</option><option value="max">Maximum</option></select></label>
@@ -38,8 +51,10 @@ export function Preview({ tid, meta, head, draft }) {
     </div>
     <div class=${grid && !brand ? "pgrid" : ""}>
       ${grid && !brand ? meta.palettes.map((p) => html`<figure><${Frame} ...${common} palette=${p} width=${190} /><figcaption>${p}</figcaption></figure>`)
-        : html`<${Frame} ...${common} palette=${palette} width=${400} />`}
+        : html`<${Frame} ...${common} palette=${palette} width=${400} nextToken=${nextToken} testid="preview-frame"
+            overlay=${html`<${Overlay} rects=${rects} settings=${draft} aids=${aids} onLive=${onLive} onCommit=${onCommit} onNudge=${onNudge} />`} />`}
     </div>
+    ${Object.keys(warn).length > 0 && html`<ul class="layout-warnings" data-testid="layout-warnings">${Object.entries(warn).map(([n, m]) => html`<li>${n}: ${m.join(", ")} (does not block saving)</li>`)}</ul>`}
     <details><summary>Try your own text or product image</summary>
       ${textFields.map((f) => html`<label>${label(f.key)}<input type="text" maxlength=${f.max_chars} value=${values[f.key] || ""}
         onInput=${(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder="(sample text)" /></label>`)}

@@ -22,7 +22,7 @@ from ..engine.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.template_io import ImportError_, export_template, import_template
-from ..storage.templates import NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
+from ..storage.templates import NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
 
 log = logging.getLogger(__name__)
@@ -37,6 +37,7 @@ class ControlsIn(BaseModel):
     settings: dict | None = None
     max_chars: dict[str, int] | None = None
     product_image_mode: Literal["cutout", "photo"] | None = None
+    source: Literal["controls", "drag"] = "controls"  # a completed drag, resize or nudge is source "drag"
 
 
 class PreviewIn(BaseModel):
@@ -46,6 +47,7 @@ class PreviewIn(BaseModel):
     values: dict[str, str] = {}
     product_uri: str | None = None
     settings: dict | None = None
+    token: str = ""  # echoed in the rectangles the preview reports, so the page can tell which load they belong to
 
 
 def _rev(r: Revision) -> dict:
@@ -93,7 +95,7 @@ def build_router(
         except (BuilderError, InvalidImage, ImportError_) as exc:
             status, detail, trace = 422, str(exc), False
             err = exc
-        except NothingToUndo as exc:
+        except (NothingToUndo, NothingToRedo) as exc:
             status, detail, trace = 409, str(exc), False
             err = exc
         except BrandNotAvailable as exc:
@@ -128,6 +130,7 @@ def build_router(
                      "manifest": head.manifest},
             "published_revision_id": pub.id if pub else None,
             "history": [_rev(x) for x in templates.history(tid)],
+            "can_redo": templates.can_redo(tid),
             "calls": calls.for_template(tid),
             "reference_url": settings.media_url(t.reference_thumb_uri) if t.reference_thumb_uri else None,
         }
@@ -194,7 +197,7 @@ def build_router(
     def controls(tid: str, body: ControlsIn) -> dict:
         def run():
             svc.apply_controls(tid, settings=body.settings, max_chars=body.max_chars,
-                               product_image_mode=body.product_image_mode)
+                               product_image_mode=body.product_image_mode, source=body.source)
             return _state(tid)
         return guarded(run)
 
@@ -202,6 +205,13 @@ def build_router(
     def undo(tid: str) -> dict:
         def run():
             templates.undo(tid)
+            return _state(tid)
+        return guarded(run)
+
+    @r.post("/templates/{tid}/redo")
+    def redo(tid: str) -> dict:
+        def run():
+            templates.redo(tid)
             return _state(tid)
         return guarded(run)
 
@@ -219,7 +229,7 @@ def build_router(
     def preview(tid: str, body: PreviewIn) -> HTMLResponse:
         html = guarded(lambda: svc.preview_html(tid, palette=body.palette, brand_id=body.brand, mode=body.mode,
                                                 values=body.values, product_uri=body.product_uri,
-                                                settings=body.settings))
+                                                settings=body.settings, token=body.token))
         return HTMLResponse(html)
 
     @r.post("/templates/{tid}/sample-image")

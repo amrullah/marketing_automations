@@ -5,6 +5,7 @@ always win over AI CSS. AI output contains no template language, so there is not
 """
 
 import base64
+import json
 import mimetypes
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +55,7 @@ class CompileInput:
     logo: Path | None = None
     brand_fonts: dict[str, ResolvedFont] = field(default_factory=dict)  # role -> font
     asset_mode: str = "file"  # "file" (Playwright) or "data" (sandboxed browser preview)
+    report_token: str = ""  # data mode only: tags the element rectangles the preview posts to its parent page
 
 
 def _asset_url(path: Path, mode: str) -> str:
@@ -95,11 +97,20 @@ def _slot_css(settings: TemplateSettings, present: set[str], roles: dict[str, Re
                 family = locked.stack
             else:
                 family = f"var(--font-{s.font_role})"
+            box = settings.layout.get(key)
+            placed = ""
+            if box:
+                if box.dx or box.dy:
+                    placed += f"transform:translate({box.dx}px,{box.dy}px);"
+                if box.w:
+                    placed += f"width:{box.w}px;"
+                if box.h:
+                    placed += f"height:{box.h}px;"
             css.append(
                 f"{sel}{{font-family:{family};font-weight:{s.weight};text-align:{s.align};"
                 f"letter-spacing:{s.letter_spacing}em;line-height:{s.line_height};"
                 f"text-transform:{'none' if s.text_case == 'none' else {'upper': 'uppercase', 'lower': 'lowercase', 'capitalize': 'capitalize'}[s.text_case]};"
-                f"overflow:hidden;}}"
+                f"overflow:hidden;{placed}}}"
             )
         elif key == "product_image":
             p = settings.product_image
@@ -113,7 +124,9 @@ def _slot_css(settings: TemplateSettings, present: set[str], roles: dict[str, Re
         opposite = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}
         css.append(
             f'[data-slot="logo"]{{position:absolute;{v}:{lg.margin}px;{h}:{lg.margin}px;'
-            f"{opposite[v]}:auto;{opposite[h]}:auto;height:{lg.height}px;width:auto;}}"
+            f"{opposite[v]}:auto;{opposite[h]}:auto;height:{lg.height}px;width:auto;"
+            + (f"transform:translate({lg.offset_x}px,{lg.offset_y}px);" if lg.offset_x or lg.offset_y else "")
+            + "}"
         )
     return "\n".join(css), extra_fonts
 
@@ -178,6 +191,15 @@ def compile_document(inp: CompileInput) -> str:
     if inp.asset_mode == "data":
         # The browser preview has no Playwright to call fitText(), so the page shrinks its own text.
         js += "\ndocument.fonts.ready.then(function(){window.fitText();});"
+        if inp.report_token:
+            # The builder page also asks for each slot's rectangle and font size (drag handles, ADR 0006).
+            js += (
+                "\nfunction reportLayout(token){var r={};document.querySelectorAll('[data-slot]').forEach(function(e){"
+                "var b=e.getBoundingClientRect();r[e.getAttribute('data-slot')]={x:b.left,y:b.top,w:b.width,h:b.height,"
+                "fontSize:parseFloat(getComputedStyle(e).fontSize)};});"
+                "parent.postMessage({type:'layout-rects',token:token,rects:r},'*');}"
+                f"\ndocument.fonts.ready.then(function(){{window.fitText();reportLayout({json.dumps(inp.report_token)});}});"
+            )
     return (
         "<!doctype html><html><head><meta charset=\"utf-8\"><style>\n"
         + "\n".join(faces)

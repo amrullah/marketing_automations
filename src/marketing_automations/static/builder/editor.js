@@ -2,8 +2,9 @@ import { html, useState, useEffect, useRef, useMemo } from "../vendor/htm-preact
 import { get, post, put, request, money, when } from "./api.js";
 import { Controls } from "./controls.js";
 import { Preview } from "./preview.js";
+import { DEFAULT_AIDS } from "./layout.js";
 
-const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", import: "Imported", seed: "Starting version" };
+const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version" };
 
 function Chat({ tid, busy, run, log, setLog, lastCost }) {
   const [text, setText] = useState("");
@@ -58,6 +59,8 @@ export function Editor({ tid, meta, back }) {
   const [name, setName] = useState("");
   const [failedRev, setFailedRev] = useState(null); // revision whose save failed the stress test
   const [lastCost, setLastCost] = useState(null);
+  const [aids, setAids] = useState(DEFAULT_AIDS);
+  useEffect(() => { get("/api/settings/layout-aids").then(setAids).catch(() => {}); }, []);
 
   const apply = (s) => { setSt(s); setDraft(s.head.settings); setName(s.template.name); };
   const reload = () => get(`/api/builder/templates/${tid}`).then(apply).catch((e) => setError(e.message));
@@ -87,6 +90,22 @@ export function Editor({ tid, meta, back }) {
     clearTimeout(idle.current);
     if (now) commit(settings, extra); else idle.current = setTimeout(() => commit(settings, extra), 1000);
   };
+
+  // Cmd/Ctrl+Z undoes, with Shift redoes; ignored while typing so text fields keep their own undo (ADR 0004 #2).
+  const history = useRef({});
+  history.current = { busy, canUndo: !!st?.head.parent_id, canRedo: !!st?.can_redo };
+  useEffect(() => {
+    const key = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+      const h = history.current;
+      if (h.busy) return;
+      e.preventDefault();
+      if (e.shiftKey) { if (h.canRedo) run(() => post(`/api/builder/templates/${tid}/redo`)); }
+      else if (h.canUndo) run(() => post(`/api/builder/templates/${tid}/undo`));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
 
   if (!st) return html`<main class="wide"><a href="#/">← All templates</a><p>${error || "Loading…"}</p></main>`;
   const t = st.template, head = st.head;
@@ -127,17 +146,19 @@ export function Editor({ tid, meta, back }) {
         <${Suggestions} tid=${tid} busy=${busy} run=${run} onAccepted=${() => {}} setLog=${setLog} />
         <${Controls} meta=${meta} head=${head} draft=${draft} onChange=${onControl} />
         <div class="panel"><h3>History</h3>
-          <button class="secondary" disabled=${busy || !head.parent_id} onClick=${() => run(() => post(`/api/builder/templates/${tid}/undo`))}>Undo</button>
+          <button class="secondary" data-testid="undo-button" disabled=${busy || !head.parent_id} onClick=${() => run(() => post(`/api/builder/templates/${tid}/undo`))}>Undo</button>
+          <button class="secondary" data-testid="redo-button" disabled=${busy || !st.can_redo} onClick=${() => run(() => post(`/api/builder/templates/${tid}/redo`))}>Redo</button>
           <ol class="history">${st.history.map((r) => html`<li class=${r.id === head.id ? "current" : ""}>
             <button class="link" disabled=${busy} onClick=${() => run(() => post(`/api/builder/templates/${tid}/goto`, { revision_id: r.id }))}>
               ${SOURCE[r.source] || r.source}</button> <small>${when(r.created_at)}${r.id === st.published_revision_id ? " · saved version" : ""}</small>
             ${r.note && html`<div class="note">${r.note}</div>`}</li>`)}</ol></div>
       </div>
       <div class="right">
-        <${Preview} tid=${tid} meta=${meta} head=${head} draft=${draft} dirty=${dirty} />
+        <${Preview} tid=${tid} meta=${meta} head=${head} draft=${draft} dirty=${dirty} aids=${aids}
+          onLive=${setDraft} onCommit=${(s) => commit(s, { source: "drag" })} onNudge=${(s) => onControl(s, { extra: { source: "drag" } })} />
         <div class="panel savebar"><label>Template name<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
           <button class="secondary" disabled=${busy || dirty} onClick=${doChecks}>Run stress test</button>
-          <button disabled=${busy || dirty} onClick=${() => doSave()}>${t.status === "draft" ? "Save template" : "Save changes"}</button>
+          <button data-testid="save-button" disabled=${busy || dirty} onClick=${() => doSave()}>${t.status === "draft" ? "Save template" : "Save changes"}</button>
           ${failedRev === head.id && html`<button class="secondary" disabled=${busy || dirty} onClick=${() => doSave(true)}>Save anyway</button>`}
           <p class="hint">Saving runs the stress test (short, long and maximum-length text). If text overflows, you can fix it or save anyway. ${dirty ? "Waiting for your latest control change to be recorded…" : ""}</p></div>
         <${Checks} result=${checks} />

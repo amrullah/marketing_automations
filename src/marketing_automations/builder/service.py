@@ -293,7 +293,7 @@ class BuilderService:
     # ---- controls (no AI)
     def apply_controls(
         self, template_id: str, *, settings: dict | None = None, max_chars: dict[str, int] | None = None,
-        product_image_mode: str | None = None,
+        product_image_mode: str | None = None, source: str = "controls",
     ) -> Revision:
         head = self.templates.head(template_id)
         try:
@@ -309,14 +309,15 @@ class BuilderService:
             fields.append(FieldSpec(key=f.key, required=f.required, max_chars=chars))
         manifest = manifest.model_copy(update={"fields": fields,
                                                "product_image_mode": product_image_mode or manifest.product_image_mode})
-        return self.templates.add_revision(template_id, source="controls", html=head.html, css=head.css,
+        return self.templates.add_revision(template_id, source=source, html=head.html, css=head.css,
                                            settings=new_settings.model_dump(), manifest=manifest.model_dump(),
-                                           note="Changed with controls")
+                                           note="Moved or resized" if source == "drag" else "Changed with controls")
 
     # ---- preview and checks
     def preview_html(
         self, template_id: str, *, palette: str | None = "light", brand_id: str | None = None, mode: str = "long",
         values: dict[str, str] | None = None, product_uri: str | None = None, settings: dict | None = None,
+        token: str = "",
     ) -> str:
         """Live preview document for a sandboxed iframe (assets embedded as data: URIs)."""
         head = self.templates.head(template_id)
@@ -340,7 +341,7 @@ class BuilderService:
             colors = preset(palette)
         return compile_document(CompileInput(
             html=head.html, css=head.css, settings=tset, values=vals, colors=colors, product_image=product,
-            logo=logo, brand_fonts=brand_fonts, asset_mode="data"))
+            logo=logo, brand_fonts=brand_fonts, asset_mode="data", report_token=token))
 
     def run_checks(self, template_id: str) -> tuple[StressResult, str]:
         head = self.templates.head(template_id)
