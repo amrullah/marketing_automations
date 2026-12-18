@@ -1,6 +1,7 @@
 ---
 name: spec
 description: Write one requirement spec in docs/specs/ for one task from a brainstorming document, from a product manager perspective.
+model: sonnet
 disable-model-invocation: true
 argument-hint: "<task name or number> [brainstorm file]"
 ---

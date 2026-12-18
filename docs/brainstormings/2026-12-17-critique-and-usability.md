@@ -160,7 +160,7 @@ Delivery order as agreed: 1 → 2 → 3 → 4 → 5.
 
 | # | Task | Type | Why now | Effort | Spec |
 |---|------|------|---------|--------|------|
-| 1 | Generate page: live preview, instant checks (warn only, global limits), AI review of the rendered creative, apply copy suggestions with undo | user story | Main goal: judge quality before a creative goes out | M | _not yet_ |
+| 1 | Generate page: live preview, instant checks (warn only, global limits), AI review of the rendered creative, apply copy suggestions with undo | user story | Main goal: judge quality before a creative goes out | M | [spec](../specs/generate-page-preview-and-critique.md) |
 | 2 | Template Builder: drag to move and resize elements | enhancement | Moving and resizing are the main AI failures; 3–5 templates a week | L | _not yet_ |
 | 3 | Reference library: onboarding page, and picking a saved reference in Template Builder | user story | One reference produces many templates; scouting stays manual | S–M | _not yet_ |
 | 4 | Brand-specific template copies: create from a base template, list per brand on Generate, note when the base has changed | user story | Client tweaks expected to grow with more clients | M | _not yet_ |

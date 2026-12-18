@@ -1,6 +1,6 @@
 # ADR 0004: Undo and Edit History for Templates, Brand Copies and Creatives
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-17
 - Related spec: N/A (cross-cutting, from
   [2026-12-17-critique-and-usability.md](../brainstormings/2026-12-17-critique-and-usability.md),
