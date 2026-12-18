@@ -5,7 +5,11 @@
       "Bash(code /private/tmp/claude-504/s/368575601328/scratchpad/COMMIT_MSG.txt)",
       "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Edit(/.claude/skills/implement/**)",
+      "Edit(/.claude/skills/commit/**)",
+      "Bash(code /private/tmp/claude-504/s/986974519965/scratchpad/COMMIT_MSG.txt)",
+      "Bash(echo \"EXIT=$?\")"
     ]
   }
 }

@@ -1,6 +1,7 @@
 ---
 name: commit
 description: Commit and push the working tree. Summarises the change, lets the user pick key prompts from sessions since the last commit, lets them edit the draft message in the editor, then commits and pushes.
+model: inherit
 disable-model-invocation: true
 argument-hint: "[optional hint for the commit subject]"
 ---

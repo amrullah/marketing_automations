@@ -1,7 +1,7 @@
 ---
 name: implement
 description: Build a spec test-first. Marks the spec Accepted, agrees acceptance tests with the user, writes them first, then runs the TDD cycle (unit test, code) until all pass.
-model: opus
+model: sonnet
 disable-model-invocation: true
 argument-hint: "<spec file> [adr file] [cross-cutting adr file...]"
 ---
