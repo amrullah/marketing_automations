@@ -226,23 +226,26 @@ class BuilderService:
     # ---- creating
     def create(
         self, *, style: str, name: str | None = None, prompt: str = "", reference: bytes | None = None,
-        from_template_id: str | None = None,
+        from_template_id: str | None = None, library_reference=None,
     ) -> RoundOutcome:
+        """`library_reference` is a storage.references.ReferenceAd: its stored AI copy is sent and linked (ADR 0007)."""
         if from_template_id:  # duplicate: no AI involved
             tpl, rev = self.templates.duplicate(from_template_id, name)
             return self._outcome(tpl, rev, "Duplicated. Make your changes with the controls or chat.", 0)
         if style not in STYLES:
             raise BuilderError(f"Unknown style '{style}'")
-        if not prompt.strip() and reference is None:
-            raise BuilderError("Describe the design you want, or upload a reference image.")
+        if not prompt.strip() and reference is None and library_reference is None:
+            raise BuilderError("Describe the design you want, or pick a reference image.")
         images = []
-        if reference is not None:
+        if library_reference is not None:
+            images.append(self.settings.media_path(library_reference.ai_uri).read_bytes())
+        elif reference is not None:
             check_image(reference)  # raises InvalidImage
             images.append(shrink(reference))
         tid = new_id()
         request = prompt.strip() or "Design a template inspired by the attached reference ad (layout, composition, mood). " \
                                     "Treat it as inspiration, not something to copy exactly."
-        if prompt.strip() and reference is not None:
+        if prompt.strip() and (reference is not None or library_reference is not None):
             request += "\nThe attached image is a reference ad: use it as inspiration for layout, composition and mood."
         cand, cost = self._round(feature="template_create", template_id=tid, revision_id=None, style=style,
                                  request=request, current=None, name=name or STYLES[style]["label"],
@@ -250,8 +253,11 @@ class BuilderService:
         final_name = (name or cand.ai_name or STYLES[style]["label"]).strip()
         tpl, rev = self.templates.create(template_id=tid, name=final_name, style=style, source="ai_create",
                                          html=cand.html, css=cand.css, settings=cand.settings,
-                                         manifest=cand.manifest, note=cand.notes)
-        if reference is not None:
+                                         manifest=cand.manifest, note=cand.notes,
+                                         reference_id=library_reference.id if library_reference else None,
+                                         reference_image_uri=library_reference.image_uri if library_reference else None,
+                                         reference_thumb_uri=library_reference.ai_uri if library_reference else None)
+        if library_reference is None and reference is not None:
             uri, thumb = save_reference(self.settings, tid, reference)
             self.templates.set_reference(tid, uri, thumb)
             tpl = self.templates.get(tid)

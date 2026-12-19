@@ -21,6 +21,7 @@ from ..costs.pricing import MissingPrice
 from ..engine.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
+from ..storage.references import ReferenceNotFound, ReferenceRepository
 from ..storage.template_io import ImportError_, export_template, import_template
 from ..storage.templates import NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
@@ -63,6 +64,7 @@ def _tpl(t: Template, cost: int = 0) -> dict:
 
 def build_router(
     settings: Settings, templates: TemplateRepository, calls: CallLog, svc: BuilderService, brands: BrandRepository,
+    references: ReferenceRepository,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/builder")
 
@@ -155,15 +157,19 @@ def build_router(
     @r.post("/templates", status_code=201)
     def create(
         style: str = Form("minimal_product"), name: str | None = Form(None), prompt: str = Form(""),
-        from_template_id: str | None = Form(None), reference: UploadFile | None = File(None),
+        from_template_id: str | None = Form(None), reference_id: str | None = Form(None),
     ) -> dict:
-        data = None
-        if reference is not None and reference.filename:
-            data = reference.file.read(MAX_UPLOAD_BYTES + 1)
-            if len(data) > MAX_UPLOAD_BYTES:
-                raise HTTPException(413, detail="The reference image is larger than 5 MB")
-        return guarded(lambda: _outcome(svc.create(style=style, name=name or None, prompt=prompt, reference=data,
-                                                   from_template_id=from_template_id or None)))
+        """Start a template. A reference comes only from the library (ADR 0007): upload to /api/references first."""
+        ref = None
+        if reference_id and not from_template_id:
+            try:
+                ref = references.get(reference_id)
+            except ReferenceNotFound:
+                raise HTTPException(404, detail="Reference not found") from None
+            if ref.status == "retired":
+                raise HTTPException(409, detail="That reference is retired. Restore it to start a template from it.")
+        return guarded(lambda: _outcome(svc.create(style=style, name=name or None, prompt=prompt,
+                                                   from_template_id=from_template_id or None, library_reference=ref)))
 
     @r.post("/import", status_code=201)
     def import_(file: UploadFile = File(...)) -> dict:

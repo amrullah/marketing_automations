@@ -1,12 +1,13 @@
 import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
 import { get, post, request, money, ApiError } from "./api.js";
+import { ReferencePicker } from "../references/picker.js";
 
 function NewTemplate({ meta, templates, onCreated }) {
   const [method, setMethod] = useState("prompt");
   const [style, setStyle] = useState("minimal_product");
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [file, setFile] = useState(null);
+  const [ref, setRef] = useState(null);
   const [fromId, setFromId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +20,7 @@ function NewTemplate({ meta, templates, onCreated }) {
       fd.append("style", style);
       if (name) fd.append("name", name);
       if (method === "prompt") fd.append("prompt", prompt);
-      if (method === "reference") { if (!file) throw new ApiError("Choose a reference image."); fd.append("reference", file); fd.append("prompt", prompt); }
+      if (method === "reference") { if (!ref) throw new ApiError("Pick a reference, or upload a new image."); fd.append("reference_id", ref.id); fd.append("prompt", prompt); }
       if (method === "existing") { if (!fromId) throw new ApiError("Choose a template to copy."); fd.append("from_template_id", fromId); }
       const out = await request("POST", "/api/builder/templates", fd);
       onCreated(out.template.id);
@@ -37,9 +38,8 @@ function NewTemplate({ meta, templates, onCreated }) {
       <select value=${style} onChange=${(e) => setStyle(e.target.value)}>
         ${meta.styles.map((s) => html`<option value=${s.id}>${s.label}</option>`)}
       </select></label>`}
-    ${method === "reference" && html`<label>Reference ad image (JPEG, PNG or WEBP, up to 5 MB)
-      <input type="file" accept="image/jpeg,image/png,image/webp" onChange=${(e) => setFile(e.target.files[0])} /></label>
-      <p class="hint">Used as inspiration for layout and mood, not copied exactly.</p>`}
+    ${method === "reference" && html`<${ReferencePicker} chosen=${ref} onChoose=${setRef} />
+      <p class="hint" data-testid="ref-chosen">${ref ? html`Using “${ref.name}”.` : "Pick one, or upload a new image."} Used as inspiration for layout and mood, not copied exactly.</p>`}
     ${method !== "existing" && html`<label>${method === "prompt" ? "Describe the design" : "Anything to add? (optional)"}
       <textarea rows="3" value=${prompt} onInput=${(e) => setPrompt(e.target.value)}
         placeholder="e.g. A calm, premium look with the product centred and a soft shadow"></textarea></label>`}

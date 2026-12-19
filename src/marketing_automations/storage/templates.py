@@ -52,6 +52,7 @@ class Template:
     reference_thumb_uri: str | None
     created_at: str
     updated_at: str
+    reference_id: str | None = None  # library reference this template was started from (ADR 0007)
 
     @property
     def has_unpublished_changes(self) -> bool:
@@ -129,14 +130,16 @@ class TemplateRepository:
         self, *, name: str, style: str, source: str, html: str, css: str, settings: dict, manifest: dict,
         note: str = "", template_id: str | None = None, status: str = "draft",
         reference_image_uri: str | None = None, reference_thumb_uri: str | None = None,
+        reference_id: str | None = None,
     ) -> tuple[Template, Revision]:
         tid, rid, now = template_id or new_id(), new_id(), _now()
         self._check_source(source)
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
                 "INSERT INTO templates (id, name, style, status, head_revision_id, published_revision_id,"
-                " reference_image_uri, reference_thumb_uri, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (tid, name, style, status, rid, None, reference_image_uri, reference_thumb_uri, now, now),
+                " reference_image_uri, reference_thumb_uri, created_at, updated_at, reference_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (tid, name, style, status, rid, None, reference_image_uri, reference_thumb_uri, now, now, reference_id),
             )
             self._insert_revision(conn, rid, tid, None, source, html, css, settings, manifest, note, now)
         return self.get(tid), self.get_revision(rid)
@@ -217,6 +220,8 @@ class TemplateRepository:
         return self.create(
             name=name or f"{src.name} (copy)", style=src.style, source="import", html=head.html, css=head.css,
             settings=head.settings, manifest=head.manifest, note=f"Duplicated from {src.name}",
+            reference_image_uri=src.reference_image_uri, reference_thumb_uri=src.reference_thumb_uri,
+            reference_id=src.reference_id,
         )
 
     def set_reference(self, template_id: str, image_uri: str, thumb_uri: str) -> None:

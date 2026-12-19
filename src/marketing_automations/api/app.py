@@ -15,6 +15,7 @@ from ..creatives.service import CreativeService
 from ..storage.app_settings import AppSettingsRepository
 from ..storage.creatives import CreativeRepository
 from .brands import build_brand_router
+from .references import build_references_router
 from .creatives import build_creatives_router
 from .builder import build_router
 from ..brand.resolve import BrandError, BrandNotAvailable
@@ -31,6 +32,7 @@ from ..storage.brand_io import ensure_brand_seeds
 from ..storage.brands import BrandRepository
 from ..storage.database import Database
 from ..storage.db import RunRecord, RunRepository
+from ..storage.references import ReferenceRepository
 from ..storage.template_io import ensure_seed
 from ..storage.templates import TemplateRepository
 from .schemas import FieldOut, RunOut, TemplateOut, VariationOut
@@ -49,7 +51,7 @@ class _RevalidatedStaticFiles(StaticFiles):
 
 
 # Only these media folders are served; the database and anything else under media_root never are.
-_PUBLIC_MEDIA = {"runs", "templates", "builder", "brands", "creatives"}
+_PUBLIC_MEDIA = {"runs", "templates", "builder", "brands", "creatives", "references"}
 
 
 def _to_out(run: RunRecord, settings: Settings) -> RunOut:
@@ -86,6 +88,7 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     repo = RunRepository(db)
     templates = TemplateRepository(db)
     ensure_seed(templates)
+    reference_repo = ReferenceRepository(db)
     brand_repo = BrandRepository(db)
     ensure_brand_seeds(brand_repo, settings)
     calls = CallLog(db)
@@ -98,7 +101,8 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     app = FastAPI(title="Creative Generator")
     app.state.settings, app.state.db, app.state.templates = settings, db, templates
     app.state.builder, app.state.brands = builder, brand_repo
-    app.include_router(build_router(settings, templates, calls, builder, brand_repo))
+    app.include_router(build_router(settings, templates, calls, builder, brand_repo, reference_repo))
+    app.include_router(build_references_router(settings, reference_repo))
     creative_repo = CreativeRepository(db)
     creative_svc = CreativeService(settings, creative_repo, repo, templates, brand_repo, calls, prices, backend)
     app.include_router(build_creatives_router(creative_svc, creative_repo, AppSettingsRepository(db),
@@ -198,6 +202,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     @app.get("/brands", include_in_schema=False)
     def brands_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "brands.html")
+
+    @app.get("/references", include_in_schema=False)
+    def references_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "references.html")
 
     return app
 
