@@ -24,7 +24,7 @@ from ..builder.fonts import FONTS_DIR
 from ..builder.fields import CATALOG
 from ..builder.models import Manifest, TemplateSettings
 from ..engine.renderer import RenderError
-from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable, create_run
+from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable, WrongBrand, create_run
 from ..engine.values import ValuesInvalid, form_fields
 from ..logging_config import setup_logging
 from ..settings import InvalidMediaUri, Settings
@@ -110,10 +110,15 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     app.include_router(build_brand_router(settings, brand_repo, templates, calls, brand_svc, backend is not None))
 
     @app.get("/api/templates", response_model=list[TemplateOut])
-    def list_templates() -> list[TemplateOut]:
-        """Templates the generate form can use: active, published revision only."""
-        out = []
-        for t in templates.list(status="active"):
+    def list_templates(brand_id: str | None = None) -> list[TemplateOut]:
+        """Templates the generate form can use: active, published revision only.
+
+        With a brand, that brand's copies come first, then the base templates (ADR 0008 #5).
+        """
+        if brand_id is not None and not brand_repo.exists(brand_id):
+            raise HTTPException(404, detail="Brand not found")
+        out, notes = [], templates.notes()
+        for t in templates.list_for_generate(brand_id):
             rev = templates.published(t.id)
             if rev is None:
                 continue
@@ -121,6 +126,7 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             out.append(TemplateOut(
                 id=t.id, name=t.name, style=t.style, product_image_mode=manifest.product_image_mode,
                 fields=[FieldOut(**f.__dict__) for f in form_fields(manifest, tset)],
+                brand_id=t.brand_id, **notes[t.id],
             ))
         return out
 
@@ -150,6 +156,8 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
             run = create_run(settings, repo, templates, brand_repo, brand, template_id, data, parsed)
         except (BrandNotAvailable, TemplateNotAvailable) as exc:
             raise HTTPException(404, detail=str(exc)) from exc
+        except WrongBrand as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
         except ValuesInvalid as exc:
             raise HTTPException(422, detail=exc.errors) from exc
         except (InvalidProductImage, ProductImageMissing) as exc:

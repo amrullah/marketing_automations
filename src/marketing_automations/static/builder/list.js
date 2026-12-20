@@ -1,6 +1,7 @@
 import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
 import { get, post, request, money, ApiError } from "./api.js";
 import { ReferencePicker } from "../references/picker.js";
+import { MakeCopy, BaseNote } from "./copy.js";
 
 function NewTemplate({ meta, templates, onCreated }) {
   const [method, setMethod] = useState("prompt");
@@ -72,6 +73,7 @@ function Costs() {
 export function List({ meta, open }) {
   const [templates, setTemplates] = useState([]);
   const [error, setError] = useState("");
+  const [copying, setCopying] = useState(null);
   const load = () => get("/api/builder/templates").then(setTemplates).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
 
@@ -85,29 +87,43 @@ export function List({ meta, open }) {
     const fd = new FormData(); fd.append("file", f);
     try { const t = await request("POST", "/api/builder/import", fd); open(t.id); } catch (err) { setError(err.message); }
   }
+  async function promote(t) {
+    const n = prompt("Name for the new shared template", t.name.replace(/ – .*$/, "")); if (!n || !n.trim()) return;
+    try { const o = await post(`/api/builder/templates/${t.id}/promote`, { name: n }); open(o.template.id); } catch (e) { setError(e.message); }
+  }
+  const dismiss = (t) => act("dismiss-base-note", t);
+  const bases = templates.filter((t) => t.kind !== "copy");
+  const byBrand = {};
+  templates.filter((t) => t.kind === "copy").forEach((t) => { (byBrand[t.brand_name || t.brand_id] ||= []).push(t); });
+  const row = (t) => { const [label, tone] = badge(t); const copy = t.kind === "copy"; return html`<tr class=${t.status === "retired" ? "dim" : ""} data-testid=${copy ? "copy-row" : "template-row"}>
+          <td><a href=${`#/t/${t.id}`}>${t.name}</a>${copy && html` <span class="hint">of ${t.base_name}</span> <${BaseNote} t=${t} onDismiss=${() => dismiss(t)} />`}</td>
+          <td><span class=${`pill ${tone}`}>${label}</span></td>
+          <td class="num">${money(t.cost_micro_usd)}</td>
+          <td class="actions">
+            <a href=${`#/t/${t.id}`}>Edit</a>
+            ${copy ? html`<button class="link" onClick=${() => promote(t)}>Promote</button>`
+              : html`<button class="link" onClick=${() => duplicate(t)}>Duplicate</button>
+                ${t.status === "active" && html`<button class="link" data-testid="row-make-copy" onClick=${() => setCopying(t)}>Make a copy for a brand</button>`}`}
+            <a href=${`/api/builder/templates/${t.id}/export`}>Export</a>
+            ${t.status === "retired" ? html`<button class="link" onClick=${() => act("unretire", t)}>Restore</button>`
+              : html`<button class="link" onClick=${() => act("retire", t)}>Retire</button>`}
+          </td></tr>`; };
   const badge = (t) => t.status === "retired" ? ["Retired", "gray"] : t.status === "draft" ? ["Draft – not in generate form", "amber"]
     : t.has_unpublished_changes ? ["Saved · unsaved changes", "amber"] : ["Saved", "green"];
 
   return html`<main class="wide">
     <h1>Template Builder <small>Create and tweak reusable templates. No code needed.</small></h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
-    <${NewTemplate} meta=${meta} templates=${templates} onCreated=${open} />
+    <${NewTemplate} meta=${meta} templates=${bases} onCreated=${open} />
     <section class="panel"><div class="row-head"><h2>Templates</h2>
       <label class="filebtn secondary">Import file<input type="file" accept=".zip" hidden onChange=${importFile} /></label></div>
       <table class="templates">
         <tr><th>Name</th><th>Status</th><th class="num">AI cost</th><th></th></tr>
-        ${templates.map((t) => { const [label, tone] = badge(t); return html`<tr class=${t.status === "retired" ? "dim" : ""}>
-          <td><a href=${`#/t/${t.id}`}>${t.name}</a></td>
-          <td><span class=${`pill ${tone}`}>${label}</span></td>
-          <td class="num">${money(t.cost_micro_usd)}</td>
-          <td class="actions">
-            <a href=${`#/t/${t.id}`}>Edit</a>
-            <button class="link" onClick=${() => duplicate(t)}>Duplicate</button>
-            <a href=${`/api/builder/templates/${t.id}/export`}>Export</a>
-            ${t.status === "retired" ? html`<button class="link" onClick=${() => act("unretire", t)}>Restore</button>`
-              : html`<button class="link" onClick=${() => act("retire", t)}>Retire</button>`}
-          </td></tr>`; })}
+        ${bases.map(row)}
       </table></section>
+    ${copying && html`<${MakeCopy} base=${copying} brands=${meta.brands} onDone=${open} onCancel=${() => setCopying(null)} />`}
+    ${Object.keys(byBrand).length > 0 && html`<section class="panel" data-testid="brand-copies"><h2>Brand copies</h2>
+      ${Object.entries(byBrand).map(([brand, list]) => html`<h3>${brand}</h3><table class="templates">${list.map(row)}</table>`)}</section>`}
     <${Costs} />
   </main>`;
 }

@@ -2,6 +2,7 @@ import { html, render, useState, useEffect, useRef } from "../vendor/htm-preact-
 import { get, post, put, request, money, when } from "../builder/api.js";
 import { Frame } from "../common/preview.js";
 import { instantChecks, isChromium } from "./checks.js";
+import { MakeCopy, BaseNote } from "../builder/copy.js";
 
 const DEFAULT_LIMITS = { hook_max_words: 7, cta_max_words: 3, total_max_words: 20 };
 const SAVE_DELAY = 1000; // typing is saved on blur or after 1 s idle (ADR 0004 #5)
@@ -22,6 +23,7 @@ function App() {
   const [continueList, setContinueList] = useState([]);
   const [showArchived, setShowArchived] = useState(false);
   const [history, setHistory] = useState([]);
+  const [copying, setCopying] = useState(false);
 
   // Latest state for handlers that outlive a render (timers, key presses, async saves).
   const live = useRef({});
@@ -35,6 +37,7 @@ function App() {
   const closed = creative && creative.status !== "open";
   const checks = instantChecks(values, template?.fields || [], limits);
 
+  const dismissNote = () => post(`/api/builder/templates/${templateId}/dismiss-base-note`).then(() => reloadTemplates()).catch(fail);
   const fail = (e) => setError(e.message || String(e));
   const adopt = (c) => { setCreative(c); location.hash = `draft=${c.id}`; };
   const refreshLists = async () => {
@@ -52,6 +55,14 @@ function App() {
       } catch (e) { fail(e); }
     })();
   }, []);
+  // The template list depends on the brand: that brand's copies come first (ADR 0008 #5).
+  const reloadTemplates = async (id = brandId) => {
+    const t = await get(`/api/templates${id ? `?brand_id=${encodeURIComponent(id)}` : ""}`);
+    setTemplates(t);
+    if (!live.current.creative && !t.some((x) => x.id === live.current.templateId)) { setTemplateId(""); setValues({}); }
+  };
+  const mounted = useRef(false);
+  useEffect(() => { if (mounted.current) reloadTemplates().catch(fail); mounted.current = true; }, [brandId]);
   useEffect(() => { refreshLists().catch(() => {}); }, [showArchived, creative?.id, creative?.status, creative?.updated_at]);
 
   const open = async (id) => {
@@ -162,8 +173,14 @@ function App() {
             <label>Brand<select data-testid="brand-select" value=${brandId} disabled=${!!creative} onChange=${(e) => setBrandId(e.target.value)}>
               <option value="">Choose a brand…</option>${brands.map((b) => html`<option value=${b.id}>${b.name}</option>`)}</select></label>
             <label>Template<select data-testid="template-select" value=${templateId} disabled=${!!creative} onChange=${(e) => { setTemplateId(e.target.value); setValues({}); }}>
-              <option value="">Choose a template…</option>${templates.map((t) => html`<option value=${t.id}>${t.name}</option>`)}</select></label>
+              <option value="">Choose a template…</option>
+              ${templates.some((t) => t.kind === "copy") && html`<optgroup label=${`${templates.find((t) => t.kind === "copy").brand_name} copies`}>
+                ${templates.filter((t) => t.kind === "copy").map((t) => html`<option value=${t.id}>Copy · ${t.name}${t.base_retired ? " (base retired)" : t.base_changed ? " (base changed)" : ""}</option>`)}</optgroup>`}
+              <optgroup label="Base templates">${templates.filter((t) => t.kind !== "copy").map((t) => html`<option value=${t.id}>${t.name}</option>`)}</optgroup></select></label>
           </div>
+          ${template?.kind === "copy" && html`<p class="hint" data-testid="copy-note">Copy for ${template.brand_name} of ${template.base_name}. <${BaseNote} t=${template} onDismiss=${dismissNote} /></p>`}
+          ${!creative && brandId && template && template.kind !== "copy" && html`<p><button class="link" data-testid="make-copy" onClick=${() => setCopying(true)}>Make a copy for ${brands.find((b) => b.id === brandId)?.name}</button></p>`}
+          ${copying && html`<${MakeCopy} base=${template} brands=${brands} brandId=${brandId} onDone=${(id) => { location.href = `/builder#/t/${id}`; }} onCancel=${() => setCopying(false)} />`}
           ${creative && html`<p class="hint">Brand and template are fixed for this draft. <button class="link" onClick=${newDraft}>Start a new draft</button></p>`}
         </section>
 

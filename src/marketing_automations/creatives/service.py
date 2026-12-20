@@ -15,7 +15,7 @@ from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..engine.compose import creative_document
 from ..engine.renderer import Renderer
-from ..engine.service import TemplateNotAvailable, check_product_image, create_run
+from ..engine.service import TemplateNotAvailable, check_product_image, check_template_brand, create_run
 from ..engine.values import form_fields
 from ..settings import Settings
 from ..storage.brands import BrandRepository
@@ -54,6 +54,7 @@ class CreativeService:
     def start(self, brand_id: str, template_id: str, values: dict[str, str], product_image_uri: str | None = None) -> Creative:
         load_brand(self.brands, self.settings, brand_id)  # raises BrandNotAvailable
         self._published(template_id)
+        check_template_brand(self.templates.get(template_id), brand_id)
         return self.repo.create(brand_id, template_id, values, product_image_uri)
 
     def save(self, creative_id: str, values: dict[str, str], product_image_uri=...) -> CreativeRevision:
@@ -76,6 +77,7 @@ class CreativeService:
     def preview_for(self, brand_id: str, template_id: str, values: dict[str, str], product_image_uri: str | None) -> str:
         """The preview before a draft exists, and the one behind a draft's: the same compile as generation (ADR 0005 #1)."""
         revision = self._published(template_id)
+        check_template_brand(self.templates.get(template_id), brand_id)
         brand = load_brand(self.brands, self.settings, brand_id)
         return creative_document(revision, brand, values, self._product_path(revision, product_image_uri), "data")
 

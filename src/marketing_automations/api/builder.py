@@ -22,8 +22,8 @@ from ..engine.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.references import ReferenceNotFound, ReferenceRepository
-from ..storage.template_io import ImportError_, export_template, import_template
-from ..storage.templates import NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
+from ..storage.template_io import ImportError_, export_template, import_template_with_message
+from ..storage.templates import CopyError, NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
 
 log = logging.getLogger(__name__)
@@ -55,8 +55,11 @@ def _rev(r: Revision) -> dict:
     return {"id": r.id, "parent_id": r.parent_id, "source": r.source, "note": r.note, "created_at": r.created_at}
 
 
-def _tpl(t: Template, cost: int = 0) -> dict:
-    d = asdict(t)
+_NO_NOTES = {"kind": "base", "brand_name": None, "base_name": None, "base_changed": False, "base_retired": False}
+
+
+def _tpl(t: Template, cost: int = 0, notes: dict | None = None) -> dict:
+    d = {**asdict(t), **(notes or _NO_NOTES)}
     d["has_unpublished_changes"] = t.has_unpublished_changes
     d["cost_micro_usd"] = cost
     return d
@@ -67,6 +70,9 @@ def build_router(
     references: ReferenceRepository,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/builder")
+
+    def tp(t: Template, cost: int = 0, notes: dict | None = None) -> dict:
+        return _tpl(t, cost, notes if notes is not None else templates.notes().get(t.id))
 
     def guarded(fn):
         """Run a service call and translate its errors into HTTP responses a non-technical user can read.
@@ -97,7 +103,7 @@ def build_router(
         except (BuilderError, InvalidImage, ImportError_) as exc:
             status, detail, trace = 422, str(exc), False
             err = exc
-        except (NothingToUndo, NothingToRedo) as exc:
+        except (CopyError, NothingToUndo, NothingToRedo) as exc:
             status, detail, trace = 409, str(exc), False
             err = exc
         except BrandNotAvailable as exc:
@@ -119,7 +125,7 @@ def build_router(
         }
 
     def _outcome(o) -> dict:
-        return {"template": _tpl(o.template, o.total_cost_micro_usd), "revision": _rev(o.revision),
+        return {"template": tp(o.template, o.total_cost_micro_usd), "revision": _rev(o.revision),
                 "notes": o.notes, "round_cost_micro_usd": o.round_cost_micro_usd,
                 "total_cost_micro_usd": o.total_cost_micro_usd}
 
@@ -127,7 +133,7 @@ def build_router(
         t, head = templates.get(tid), templates.head(tid)
         pub = templates.published(tid)
         return {
-            "template": _tpl(t, calls.total_for_template(tid)),
+            "template": tp(t, calls.total_for_template(tid)),
             "head": {**_rev(head), "html": head.html, "css": head.css, "settings": head.settings,
                      "manifest": head.manifest},
             "published_revision_id": pub.id if pub else None,
@@ -152,7 +158,8 @@ def build_router(
 
     @r.get("/templates")
     def list_templates() -> list[dict]:
-        return [_tpl(t, calls.total_for_template(t.id)) for t in templates.list()]
+        notes = templates.notes()
+        return [tp(t, calls.total_for_template(t.id), notes.get(t.id)) for t in templates.list()]
 
     @r.post("/templates", status_code=201)
     def create(
@@ -171,10 +178,37 @@ def build_router(
         return guarded(lambda: _outcome(svc.create(style=style, name=name or None, prompt=prompt,
                                                    from_template_id=from_template_id or None, library_reference=ref)))
 
+    class CopyIn(BaseModel):
+        brand_id: str
+        name: str
+
+    class PromoteIn(BaseModel):
+        name: str
+
+    @r.post("/templates/{tid}/copy", status_code=201)
+    def make_copy(tid: str, body: CopyIn) -> dict:
+        """A draft brand copy of a base template's published revision (ADR 0008 #2)."""
+        def run():
+            copy = templates.make_copy(tid, body.brand_id, body.name)
+            return _state(copy.id)
+        return guarded(run)
+
+    @r.post("/templates/{tid}/promote", status_code=201)
+    def promote(tid: str, body: PromoteIn) -> dict:
+        return guarded(lambda: _state(templates.promote(tid, body.name).id))
+
+    @r.post("/templates/{tid}/dismiss-base-note")
+    def dismiss_base_note(tid: str) -> dict:
+        return guarded(lambda: tp(templates.dismiss_base_note(tid)))
+
     @r.post("/import", status_code=201)
     def import_(file: UploadFile = File(...)) -> dict:
         data = file.file.read(30 * 1024 * 1024 + 1)
-        return guarded(lambda: _tpl(import_template(templates, settings, data)))
+
+        def run():
+            tpl, message = import_template_with_message(templates, settings, data)
+            return {**tp(tpl), **({"message": message} if message else {})}
+        return guarded(run)
 
     @r.get("/templates/{tid}")
     def state(tid: str) -> dict:
@@ -271,7 +305,7 @@ def build_router(
             except StressFailed as exc:
                 _, folder = None, f"builder/stress/{tid}"
                 raise HTTPException(422, detail={"message": str(exc), "stress": _stress(exc.result, folder)}) from exc
-            return {"template": _tpl(tpl, calls.total_for_template(tid)),
+            return {"template": tp(tpl, calls.total_for_template(tid)),
                     "stress": _stress(result, f"builder/stress/{tid}")}
         return guarded(run)
 
@@ -282,15 +316,15 @@ def build_router(
     def rename(tid: str, body: RenameIn) -> dict:
         if not body.name.strip():
             raise HTTPException(422, detail="Give the template a name.")
-        return guarded(lambda: _tpl(templates.rename(tid, body.name.strip())))
+        return guarded(lambda: tp(templates.rename(tid, body.name.strip())))
 
     @r.post("/templates/{tid}/retire")
     def retire(tid: str) -> dict:
-        return guarded(lambda: _tpl(templates.retire(tid)))
+        return guarded(lambda: tp(templates.retire(tid)))
 
     @r.post("/templates/{tid}/unretire")
     def unretire(tid: str) -> dict:
-        return guarded(lambda: _tpl(templates.unretire(tid)))
+        return guarded(lambda: tp(templates.unretire(tid)))
 
     @r.get("/templates/{tid}/export")
     def export(tid: str) -> Response:

@@ -9,7 +9,7 @@ from ..builder import contract
 from ..builder.models import Manifest, TemplateSettings
 from ..builder.seed import load_seed_parts
 from ..settings import Settings
-from .templates import Template, TemplateRepository, new_id
+from .templates import CopyError, Template, TemplateNotFound, TemplateRepository, new_id
 
 SEED_ID = "minimal_product"
 FORMAT_VERSION = 1
@@ -38,7 +38,11 @@ def export_template(repo: TemplateRepository, settings: Settings, template_id: s
     tpl, head = repo.get(template_id), repo.head(template_id)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("meta.json", json.dumps({"format": FORMAT_VERSION, "name": tpl.name, "style": tpl.style}, indent=2))
+        meta = {"format": FORMAT_VERSION, "name": tpl.name, "style": tpl.style}
+        if tpl.brand_id:  # a brand copy keeps its links (ADR 0008 #7)
+            meta |= {"brand_id": tpl.brand_id, "base_template_id": tpl.base_template_id,
+                     "base_name": repo.notes()[tpl.id]["base_name"]}
+        z.writestr("meta.json", json.dumps(meta, indent=2))
         z.writestr("template.html", head.html)
         z.writestr("template.css", head.css)
         z.writestr("settings.json", json.dumps(head.settings, indent=2))
@@ -51,7 +55,15 @@ def export_template(repo: TemplateRepository, settings: Settings, template_id: s
 
 
 def import_template(repo: TemplateRepository, settings: Settings, data: bytes) -> Template:
-    """Validate everything (it is untrusted input) and create a new draft template."""
+    return import_template_with_message(repo, settings, data)[0]
+
+
+def import_template_with_message(repo: TemplateRepository, settings: Settings, data: bytes) -> tuple[Template, str]:
+    """Validate everything (it is untrusted input) and create a new draft template.
+
+    A copy's zip recreates a copy when its brand and base exist here; otherwise it imports as a base
+    template and the message says why (ADR 0008 #7).
+    """
     if len(data) > _MAX_ZIP_BYTES:
         raise ImportError_("The file is too large")
     try:
@@ -72,9 +84,17 @@ def import_template(repo: TemplateRepository, settings: Settings, data: bytes) -
     if violations:
         raise ImportError_("The template breaks the design rules: " + "; ".join(str(v) for v in violations[:5]))
 
+    links, message = {}, ""
+    if meta.get("brand_id"):
+        try:
+            _, pub, _ = repo.copy_target(str(meta.get("base_template_id")), str(meta["brand_id"]))
+            links = {"brand_id": meta["brand_id"], "base_template_id": meta["base_template_id"],
+                     "base_revision_id": pub.id, "base_seen_revision_id": pub.id}
+        except (CopyError, TemplateNotFound) as exc:
+            message = f"{exc} Imported as a base template."
     tpl, _ = repo.create(
         name=str(meta.get("name") or manifest.name)[:80], style=manifest.style, source="import", html=html, css=css,
-        settings=tsettings.model_dump(), manifest=manifest.model_dump(), note="Imported",
+        settings=tsettings.model_dump(), manifest=manifest.model_dump(), note="Imported", **links,
     )
     ref = next((n for n in z.namelist() if n.startswith("reference.")), None)
     if ref and Path(ref).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
@@ -83,4 +103,4 @@ def import_template(repo: TemplateRepository, settings: Settings, data: bytes) -
         uri, thumb = save_reference(settings, tpl.id, z.read(ref))
         repo.set_reference(tpl.id, uri, thumb)
         tpl = repo.get(tpl.id)
-    return tpl
+    return tpl, message

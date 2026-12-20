@@ -10,12 +10,16 @@ from datetime import datetime, timezone
 
 from .database import Database
 
-SOURCES = ("ai_create", "ai_edit", "ai_suggest", "controls", "drag", "import", "seed")
+SOURCES = ("ai_create", "ai_edit", "ai_suggest", "controls", "drag", "import", "seed", "copy", "promote")
 KEEP_REVISIONS = 100  # newest revisions kept per template, plus protected ones (ADR 0004 #7)
 
 
 class TemplateNotFound(Exception):
     pass
+
+
+class CopyError(Exception):
+    """A brand copy rule was broken (ADR 0008 #1); the API answers 409."""
 
 
 class NothingToUndo(Exception):
@@ -53,6 +57,10 @@ class Template:
     created_at: str
     updated_at: str
     reference_id: str | None = None  # library reference this template was started from (ADR 0007)
+    brand_id: str | None = None  # set on a brand copy; None means a base template (ADR 0008)
+    base_template_id: str | None = None
+    base_revision_id: str | None = None  # the base's published revision the copy was made from
+    base_seen_revision_id: str | None = None  # the base's published revision the owner last saw
 
     @property
     def has_unpublished_changes(self) -> bool:
@@ -130,16 +138,19 @@ class TemplateRepository:
         self, *, name: str, style: str, source: str, html: str, css: str, settings: dict, manifest: dict,
         note: str = "", template_id: str | None = None, status: str = "draft",
         reference_image_uri: str | None = None, reference_thumb_uri: str | None = None,
-        reference_id: str | None = None,
+        reference_id: str | None = None, brand_id: str | None = None, base_template_id: str | None = None,
+        base_revision_id: str | None = None, base_seen_revision_id: str | None = None,
     ) -> tuple[Template, Revision]:
         tid, rid, now = template_id or new_id(), new_id(), _now()
         self._check_source(source)
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
                 "INSERT INTO templates (id, name, style, status, head_revision_id, published_revision_id,"
-                " reference_image_uri, reference_thumb_uri, created_at, updated_at, reference_id)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (tid, name, style, status, rid, None, reference_image_uri, reference_thumb_uri, now, now, reference_id),
+                " reference_image_uri, reference_thumb_uri, created_at, updated_at, reference_id, brand_id,"
+                " base_template_id, base_revision_id, base_seen_revision_id)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (tid, name, style, status, rid, None, reference_image_uri, reference_thumb_uri, now, now, reference_id,
+                 brand_id, base_template_id, base_revision_id, base_seen_revision_id),
             )
             self._insert_revision(conn, rid, tid, None, source, html, css, settings, manifest, note, now)
         return self.get(tid), self.get_revision(rid)
@@ -217,12 +228,99 @@ class TemplateRepository:
 
     def duplicate(self, template_id: str, name: str | None = None) -> tuple[Template, Revision]:
         src, head = self.get(template_id), self.head(template_id)
+        if src.brand_id:
+            raise CopyError("A brand copy cannot be duplicated. Promote it to a template instead.")
         return self.create(
             name=name or f"{src.name} (copy)", style=src.style, source="import", html=head.html, css=head.css,
             settings=head.settings, manifest=head.manifest, note=f"Duplicated from {src.name}",
             reference_image_uri=src.reference_image_uri, reference_thumb_uri=src.reference_thumb_uri,
             reference_id=src.reference_id,
         )
+
+    # ---- brand copies (ADR 0008)
+    def copy_target(self, base_id: str, brand_id: str):
+        """Check the rules for a copy of this base for this brand. Returns (base, published revision, brand row)."""
+        base = self.get(base_id)
+        if base.brand_id:
+            raise CopyError("A brand copy cannot be copied again. Copy the base template instead.")
+        if base.status == "retired":
+            raise CopyError("This template is retired. Restore it before making a copy.")
+        pub = self.published(base_id)
+        if pub is None:
+            raise CopyError("Save this template before making a copy of it.")
+        with closing(self._db.connect()) as conn:
+            brand = conn.execute("SELECT name, status FROM brands WHERE id = ?", (brand_id,)).fetchone()
+        if brand is None or brand["status"] != "active":
+            raise CopyError("Pick an active brand for the copy.")
+        return base, pub, brand
+
+    def make_copy(self, base_id: str, brand_id: str, name: str) -> Template:
+        """A draft copy of the base's published revision for one brand. Appears on Generate after its first Save."""
+        if not name.strip():
+            raise CopyError("Give the copy a name.")
+        base, pub, brand = self.copy_target(base_id, brand_id)
+        tpl, _ = self.create(
+            name=name.strip(), style=base.style, source="copy", html=pub.html, css=pub.css, settings=pub.settings,
+            manifest=pub.manifest, note=f"Copy of {base.name} for {brand['name']}",
+            reference_image_uri=base.reference_image_uri, reference_thumb_uri=base.reference_thumb_uri,
+            reference_id=base.reference_id, brand_id=brand_id, base_template_id=base_id,
+            base_revision_id=pub.id, base_seen_revision_id=pub.id,
+        )
+        return tpl
+
+    def promote(self, copy_id: str, name: str) -> Template:
+        """A new, unlinked draft base template from the copy's published revision. The copy is untouched."""
+        src = self.get(copy_id)
+        if not src.brand_id:
+            raise CopyError("Only a brand copy can be promoted.")
+        if not name.strip():
+            raise CopyError("Give the new template a name.")
+        pub = self.published(copy_id)
+        if pub is None:
+            raise CopyError("Save this copy before promoting it.")
+        with closing(self._db.connect()) as conn:
+            brand = conn.execute("SELECT name FROM brands WHERE id = ?", (src.brand_id,)).fetchone()
+        tpl, _ = self.create(
+            name=name.strip(), style=src.style, source="promote", html=pub.html, css=pub.css, settings=pub.settings,
+            manifest=pub.manifest, note=f"Promoted from {src.name} ({brand['name'] if brand else src.brand_id})",
+            reference_image_uri=src.reference_image_uri, reference_thumb_uri=src.reference_thumb_uri,
+            reference_id=src.reference_id,
+        )
+        return tpl
+
+    def dismiss_base_note(self, copy_id: str) -> Template:
+        """Mark the base's current published revision as seen. Not a revision; updated_at is left alone."""
+        tpl = self.get(copy_id)
+        if not tpl.base_template_id:
+            raise CopyError("Only a brand copy has a base-template note.")
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "UPDATE templates SET base_seen_revision_id = (SELECT published_revision_id FROM templates"
+                " WHERE id = ?) WHERE id = ?", (tpl.base_template_id, copy_id))
+        return self.get(copy_id)
+
+    def notes(self) -> dict[str, dict]:
+        """Derived fields for every template, one query: kind, brand and base names, and the two notes."""
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT t.id, t.brand_id, t.base_template_id, t.base_seen_revision_id, br.name AS brand_name,"
+                " b.name AS base_name, b.status AS base_status, b.published_revision_id AS base_published"
+                " FROM templates t LEFT JOIN templates b ON b.id = t.base_template_id"
+                " LEFT JOIN brands br ON br.id = t.brand_id").fetchall()
+        return {r["id"]: {
+            "kind": "copy" if r["brand_id"] else "base", "brand_name": r["brand_name"], "base_name": r["base_name"],
+            "base_changed": bool(r["base_template_id"]) and r["base_published"] != r["base_seen_revision_id"],
+            "base_retired": r["base_status"] == "retired",
+        } for r in rows}
+
+    def list_for_generate(self, brand_id: str | None) -> list[Template]:
+        """Active, published templates for Generate: the brand's copies first (newest first), then base templates."""
+        with closing(self._db.connect()) as conn:
+            brand = conn.execute("SELECT status FROM brands WHERE id = ?", (brand_id,)).fetchone() if brand_id else None
+        show_copies = brand is not None and brand["status"] == "active"
+        active = [t for t in self.list(status="active") if t.published_revision_id]
+        copies = [t for t in active if show_copies and t.brand_id == brand_id]
+        return copies + [t for t in active if not t.brand_id]
 
     def set_reference(self, template_id: str, image_uri: str, thumb_uri: str) -> None:
         with closing(self._db.connect()) as conn, conn:

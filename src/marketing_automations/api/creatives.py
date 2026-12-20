@@ -11,7 +11,7 @@ from ..brand.resolve import BrandError, BrandNotAvailable
 from ..costs.pricing import MissingPrice
 from ..creatives.service import CreativeService, ReviewFailed, ReviewNotConfigured, StaleSuggestions
 from ..engine.renderer import RenderError
-from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable
+from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable, WrongBrand
 from ..engine.values import ValuesInvalid
 from ..storage.app_settings import AppSettingsRepository
 from ..storage.creatives import CreativeClosed, CreativeNotFound, CreativeRepository, NothingToRedo, NothingToUndo
@@ -69,7 +69,7 @@ DEFAULT_CHECKS = InstantChecks(hook_max_words=7, cta_max_words=3, total_max_word
 
 _ERRORS: list[tuple[type, int]] = [
     (CreativeNotFound, 404), (BrandNotAvailable, 404), (TemplateNotAvailable, 404),
-    (CreativeClosed, 409), (NothingToUndo, 409), (NothingToRedo, 409), (StaleSuggestions, 409),
+    (CreativeClosed, 409), (WrongBrand, 409), (NothingToUndo, 409), (NothingToRedo, 409), (StaleSuggestions, 409),
     (ValuesInvalid, 422), (InvalidProductImage, 422), (ProductImageMissing, 422),
     (ReviewFailed, 502), (AIError, 502), (AIRefused, 502), (ReviewNotConfigured, 503), (MissingPrice, 503),
     (BrandError, 500), (RenderError, 500),

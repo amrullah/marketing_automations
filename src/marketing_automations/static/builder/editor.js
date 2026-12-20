@@ -3,8 +3,9 @@ import { get, post, put, request, money, when } from "./api.js";
 import { Controls } from "./controls.js";
 import { Preview } from "./preview.js";
 import { DEFAULT_AIDS } from "./layout.js";
+import { MakeCopy, BaseNote } from "./copy.js";
 
-const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version" };
+const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version", copy: "Made as a brand copy", promote: "Promoted from a copy" };
 
 function Chat({ tid, busy, run, log, setLog, lastCost }) {
   const [text, setText] = useState("");
@@ -60,6 +61,7 @@ export function Editor({ tid, meta, back }) {
   const [failedRev, setFailedRev] = useState(null); // revision whose save failed the stress test
   const [lastCost, setLastCost] = useState(null);
   const [aids, setAids] = useState(DEFAULT_AIDS);
+  const [copying, setCopying] = useState(false);
   useEffect(() => { get("/api/settings/layout-aids").then(setAids).catch(() => {}); }, []);
 
   const apply = (s) => { setSt(s); setDraft(s.head.settings); setName(s.template.name); };
@@ -126,17 +128,28 @@ export function Editor({ tid, meta, back }) {
     try { const o = await request("POST", "/api/builder/templates", fd); location.hash = `#/t/${o.template.id}`; } catch (e) { setError(e.message); }
   };
 
+  const isCopy = t.kind === "copy";
+  const promote = async () => {
+    const n = prompt("Name for the new shared template", t.name.replace(/ – .*$/, "")); if (!n || !n.trim()) return;
+    try { const o = await post(`/api/builder/templates/${tid}/promote`, { name: n }); location.hash = `#/t/${o.template.id}`; } catch (e) { setError(e.message); }
+  };
+  const dismissNote = () => run(() => post(`/api/builder/templates/${tid}/dismiss-base-note`)).then(reload);
+
   return html`<main class="editor">
     <header class="edhead">
       <a href="#/" onClick=${back}>← All templates</a>
       <h1>${t.name} <span class=${`pill ${status[1]}`}>${status[0]}</span></h1>
+      ${isCopy && html`<p class="hint" data-testid="copy-info">Copy for <strong>${t.brand_name}</strong> of <a href=${`#/t/${t.base_template_id}`}>${t.base_name}</a> <${BaseNote} t=${t} onDismiss=${dismissNote} /></p>`}
       <div class="edactions">
         <button class="secondary" onClick=${rename}>Rename</button>
-        <button class="secondary" onClick=${duplicate}>Duplicate</button>
+        ${isCopy ? html`<button class="secondary" onClick=${promote}>Promote to template</button>`
+          : html`<button class="secondary" onClick=${duplicate}>Duplicate</button>
+            ${t.status === "active" && html`<button class="secondary" data-testid="make-copy" onClick=${() => setCopying(true)}>Make a copy for a brand</button>`}`}
         <a class="btnlink" href=${`/api/builder/templates/${tid}/export`}>Export</a>
       </div>
       <div class="cost" title="Calculated from prices.toml">AI cost for this template: <strong>${money(t.cost_micro_usd)}</strong>${lastCost != null && html` · last round ${money(lastCost)}`}</div>
     </header>
+    ${copying && html`<${MakeCopy} base=${t} brands=${meta.brands} onDone=${(id) => { setCopying(false); location.hash = `#/t/${id}`; }} onCancel=${() => setCopying(false)} />`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
     ${busy && html`<p class="busy">Working… AI rounds can take up to a minute.</p>`}
 

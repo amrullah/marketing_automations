@@ -36,3 +36,9 @@ class TemplateOut(BaseModel):
     style: str
     product_image_mode: str
     fields: list[FieldOut]
+    kind: str = "base"  # base | copy (ADR 0008)
+    brand_id: str | None = None
+    brand_name: str | None = None
+    base_name: str | None = None
+    base_changed: bool = False
+    base_retired: bool = False

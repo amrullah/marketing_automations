@@ -153,9 +153,9 @@ class ReferenceRepository:
         self.get(reference_id)
         with closing(self._db.connect()) as conn:
             rows = conn.execute(
-                "SELECT id, name, status FROM templates WHERE reference_id = ? AND published_revision_id IS NOT NULL"
+                "SELECT id, name, status, brand_id FROM templates WHERE reference_id = ? AND published_revision_id IS NOT NULL"
                 " ORDER BY updated_at DESC, rowid DESC", (reference_id,)).fetchall()
-        return [{"id": r["id"], "name": r["name"], "status": r["status"]} for r in rows]
+        return [{"id": r["id"], "name": r["name"], "status": r["status"], "brand_id": r["brand_id"]} for r in rows]
 
     # ---- writes
     def create(self, *, reference_id: str, name: str, digest: str, image_uri: str, ai_uri: str,

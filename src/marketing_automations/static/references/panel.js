@@ -46,7 +46,7 @@ export function Panel({ id, tagSuggestions, onChanged, onClose }) {
       : html`<button type="button" class="secondary" onClick=${() => setStatus("retire")}>Retire</button>`}</p>
     <h3>Templates made from this reference</h3>
     ${ref.templates.length === 0 ? html`<p class="hint">None yet.</p>` : html`<ul data-testid="ref-templates">
-      ${ref.templates.map((t) => html`<li><a href=${`/builder#/t/${t.id}`}>${t.name}</a>${t.status === "retired" ? " (retired)" : ""}</li>`)}</ul>`}
+      ${ref.templates.map((t) => html`<li><a href=${`/builder#/t/${t.id}`}>${t.name}</a>${t.brand_id ? " (copy)" : ""}${t.status === "retired" ? " (retired)" : ""}</li>`)}</ul>`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
   </aside>`;
 }

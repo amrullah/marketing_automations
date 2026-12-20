@@ -29,6 +29,15 @@ class TemplateNotAvailable(Exception):
     """The template does not exist, is retired, or has never been saved."""
 
 
+class WrongBrand(Exception):
+    """A brand copy can only be used for its own brand (ADR 0008 #1)."""
+
+
+def check_template_brand(tpl, brand_id: str) -> None:
+    if tpl.brand_id and tpl.brand_id != brand_id:
+        raise WrongBrand(f"'{tpl.name}' is a copy for another brand")
+
+
 class ProductImageMissing(Exception):
     pass
 
@@ -58,6 +67,7 @@ def create_run(
     revision = templates.published(template_id)
     if tpl.status != "active" or revision is None:
         raise TemplateNotAvailable(f"Template '{tpl.name}' is not available for generation")
+    check_template_brand(tpl, brand_id)
     manifest = Manifest.model_validate(revision.manifest)
     tsettings = TemplateSettings.model_validate(revision.settings)
 
