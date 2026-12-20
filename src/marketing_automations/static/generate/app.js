@@ -20,6 +20,7 @@ function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");              // "" | "review" | "generate"
   const [run, setRun] = useState(null);
+  const [past, setPast] = useState(null);            // a previous run being looked at; the current result stays in `run`
   const [continueList, setContinueList] = useState([]);
   const [showArchived, setShowArchived] = useState(false);
   const [history, setHistory] = useState([]);
@@ -134,8 +135,9 @@ function App() {
     try {
       await flush();
       if (!live.current.creative) await flush();
-      setRun(await post(`/api/creatives/${live.current.creative.id}/generate`));
-      await open(live.current.creative.id);
+      const result = await post(`/api/creatives/${live.current.creative.id}/generate`);
+      await open(live.current.creative.id);   // reloads the now-closed draft and clears the result, so set it afterwards
+      setRun(result); setPast(null);
     } catch (e) { fail(e); }
     setBusy("");
   };
@@ -145,6 +147,9 @@ function App() {
   };
   const newDraft = () => { location.hash = ""; setCreative(null); setValues({}); setRun(null); setError(""); live.current = { brandId, templateId, values: {}, creative: null }; };
 
+  const shown = past || run;
+  const resultRef = useRef(null);
+  useEffect(() => { if (past) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [past?.id]);
   const head = creative?.head;
   const previewLoad = () => post("/api/creatives/preview", { brand: brandId, template_id: templateId, values, product_image_uri: head?.product_image_uri || null });
   const review = creative?.review;
@@ -206,6 +211,9 @@ function App() {
             ${head?.product_image_url && html`<img class="thumb" alt="" src=${head.product_image_url} />`}`}
           <p><button data-testid="generate-button" disabled=${!!busy || closed || !template || !brandId} onClick=${generate}>${busy === "generate" ? "Generating…" : "Generate"}</button></p>
         </section>`}
+
+        ${history.length > 0 && html`<section class="panel" data-testid="previous-runs"><h3>Previous runs</h3><ul class="plain runs">${history.map((r) => html`<li class=${past?.id === r.id ? "selected" : ""}>
+          <button class="link" data-testid="past-run" onClick=${() => setPast(r)}>${r.id}</button> — ${r.template_id}, ${r.status}</li>`)}</ul></section>`}
       </div>
 
       <div class="right">
@@ -233,17 +241,18 @@ function App() {
           </div>`}
         </section>`}
 
-        ${run && html`<section class="panel" data-testid="result"><h3>Result</h3>
-          ${run.variations.map((v) => html`<div class=${`card ${v.status}`}>
+        ${shown && html`<section class="panel" data-testid=${past ? "past-result" : "result"} ref=${resultRef}>
+          <div class="row-head"><h3>${past ? `Previous run ${past.id}` : "Result"}</h3>
+            ${past && html`<button class="link" data-testid="back-to-current" onClick=${() => setPast(null)}>${run ? "Back to current result" : "Close"}</button>`}</div>
+          ${past && html`<p class="hint">${past.template_id} · ${past.status}</p>`}
+          ${shown.variations.map((v) => html`<div class=${`card ${v.status}`}>
             ${v.image_url ? html`<img src=${v.image_url} alt="Generated creative" />` : html`<div class="placeholder">No image</div>`}
             <span class=${`badge ${v.status}`}>${v.status === "passed" ? "Passed checks" : "Failed checks"}</span>
             <ul>${v.issues.map((x) => html`<li>${x}</li>`)}</ul>
-            ${v.image_url && html`<a href=${v.image_url} download=${`${run.id}.png`}>Download PNG</a>`}</div>`)}</section>`}
+            ${v.image_url && html`<a href=${v.image_url} download=${`${shown.id}.png`}>Download PNG</a>`}</div>`)}</section>`}
       </div>
     </div>
 
-    ${history.length > 0 && html`<section class="panel"><h3>Previous runs</h3><ul class="plain">${history.map((r) => html`<li>
-      <button class="link" onClick=${() => { setRun(r); window.scrollTo({ top: 0, behavior: "smooth" }); }}>${r.id}</button> — ${r.template_id}, ${r.status}</li>`)}</ul></section>`}
   </main>`;
 }
 
