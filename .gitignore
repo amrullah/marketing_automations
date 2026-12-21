@@ -224,6 +224,8 @@ __marimo__/
 
 .vscode/
 
+.archify/
+
 .DS_Store
 # App runtime data (uploads, outputs, run history)
 data/
