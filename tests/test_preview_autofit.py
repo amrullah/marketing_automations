@@ -2,7 +2,7 @@ from marketing_automations.builder import colors
 from marketing_automations.builder.compiler import CompileInput, compile_document
 from marketing_automations.builder.models import TemplateSettings
 from marketing_automations.builder.seed import load_seed_parts
-from marketing_automations.engine.renderer import Renderer
+from marketing_automations.rendering.renderer import Renderer
 
 
 def _doc(mode, tmp_path):

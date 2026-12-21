@@ -11,13 +11,13 @@ from ..ai.images import InvalidImage, check_image
 from ..brand.resolve import load_brand
 from ..design.fields import CATALOG
 from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
+from ..rendering.renderer import Renderer, RenderError
+from ..rendering.validation import validate_render
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.db import RunRecord, RunRepository, VariationRecord
-from ..storage.templates import TemplateRepository
+from ..storage.templates import Revision, TemplateRepository
 from .compose import creative_document
-from .renderer import Renderer, RenderError
-from .validation import validate_render
 from .values import validate_values
 
 
@@ -31,6 +31,16 @@ class TemplateNotAvailable(Exception):
 
 class WrongBrand(Exception):
     """A brand copy can only be used for its own brand (ADR 0008 #1)."""
+
+
+def published_revision(templates: TemplateRepository, template_id: str) -> Revision:
+    """The revision creatives are made from; raises TemplateNotAvailable if there is none to use."""
+    if not templates.exists(template_id):
+        raise TemplateNotAvailable(f"Template '{template_id}' not found")
+    tpl, revision = templates.get(template_id), templates.published(template_id)
+    if tpl.status != "active" or revision is None:
+        raise TemplateNotAvailable(f"Template '{tpl.name}' is not available for generation")
+    return revision
 
 
 def check_template_brand(tpl, brand_id: str) -> None:
@@ -61,13 +71,8 @@ def create_run(
     creative_revision_id: str | None = None,
 ) -> RunRecord:
     # Generation always uses the published revision, so a half-finished edit is never used.
-    if not templates.exists(template_id):
-        raise TemplateNotAvailable(f"Template '{template_id}' not found")
-    tpl = templates.get(template_id)
-    revision = templates.published(template_id)
-    if tpl.status != "active" or revision is None:
-        raise TemplateNotAvailable(f"Template '{tpl.name}' is not available for generation")
-    check_template_brand(tpl, brand_id)
+    revision = published_revision(templates, template_id)
+    check_template_brand(templates.get(template_id), brand_id)
     manifest = Manifest.model_validate(revision.manifest)
     tsettings = TemplateSettings.model_validate(revision.settings)
 

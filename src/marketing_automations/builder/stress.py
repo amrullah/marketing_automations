@@ -4,8 +4,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..engine.renderer import Renderer, RenderError
-from ..engine.validation import validate_render
+from ..rendering.renderer import Renderer, RenderError
+from ..rendering.validation import validate_render
 from ..design.colors import PRESET_PALETTES, preset
 from ..design.compiler import CompileInput, compile_document
 from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings

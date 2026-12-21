@@ -102,7 +102,7 @@ def test_sample_values_respect_max_and_hidden(seed):
 
 
 def test_network_requests_are_blocked(seed, tmp_path):
-    from marketing_automations.engine.renderer import Renderer
+    from marketing_automations.rendering.renderer import Renderer
     html, css, st, _ = seed
     doc = compile_seed(seed, tmp_path, css=css).replace(
         "</body>", '<img id="x" src="http://example.invalid/a.png"></body>')

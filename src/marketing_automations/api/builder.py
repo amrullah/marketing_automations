@@ -18,7 +18,7 @@ from ..design.models import LOGO_CORNERS, POSITION_PRESETS
 from ..builder.service import BuilderError, BuilderService, RoundRejected, StressFailed
 from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice
-from ..engine.renderer import RenderError
+from ..rendering.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.references import ReferenceNotFound, ReferenceRepository

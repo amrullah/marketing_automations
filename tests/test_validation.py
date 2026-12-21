@@ -2,8 +2,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from marketing_automations.engine.renderer import FitResult, RenderReport
-from marketing_automations.engine.validation import validate_render
+from marketing_automations.rendering.renderer import FitResult, RenderReport
+from marketing_automations.rendering.validation import validate_render
 
 SIZE = (1080, 1350)
 

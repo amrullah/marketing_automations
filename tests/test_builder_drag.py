@@ -10,7 +10,7 @@ import json
 import httpx
 from playwright.sync_api import sync_playwright
 
-from marketing_automations.engine.renderer import Renderer
+from marketing_automations.rendering.renderer import Renderer
 from tests.fakes import good_answer
 
 URL = "/api/builder/templates"

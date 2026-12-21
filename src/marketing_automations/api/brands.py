@@ -19,7 +19,7 @@ from ..design import fonts
 from ..design.colors import CORE_ROLES, DERIVED_ROLES
 from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice
-from ..engine.renderer import RenderError
+from ..rendering.renderer import RenderError
 from ..settings import Settings
 from ..brand.brand_io import BrandImportError, export_brand, import_brand
 from ..storage.brands import Brand, BrandNotFound, BrandRepository, BrandRevision

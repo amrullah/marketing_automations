@@ -21,7 +21,7 @@ from ..ai.priced import AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
-from ..engine.renderer import Renderer
+from ..rendering.renderer import Renderer
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.templates import Revision, Template, TemplateRepository, new_id

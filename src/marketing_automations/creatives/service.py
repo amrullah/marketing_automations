@@ -13,17 +13,17 @@ from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..design.samples import sample_product
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
-from ..engine.compose import creative_document
-from ..engine.renderer import Renderer
-from ..engine.service import TemplateNotAvailable, check_product_image, check_template_brand, create_run
-from ..engine.values import form_fields
+from ..rendering.renderer import Renderer
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.creatives import Creative, CreativeNotFound, CreativeRepository, CreativeRevision
 from ..storage.db import RunRecord, RunRepository
 from ..storage.templates import Revision, TemplateRepository
 from . import prompts
+from .compose import creative_document
+from .generate import check_product_image, check_template_brand, create_run, published_revision
 from .rules import classify_outcome, mismatch_report, number_suggestions, reviewable_fields, validate_review
+from .values import form_fields
 
 
 class ReviewFailed(Exception):
@@ -53,7 +53,7 @@ class CreativeService:
     # ---- drafts
     def start(self, brand_id: str, template_id: str, values: dict[str, str], product_image_uri: str | None = None) -> Creative:
         load_brand(self.brands, self.settings, brand_id)  # raises BrandNotAvailable
-        self._published(template_id)
+        published_revision(self.templates, template_id)
         check_template_brand(self.templates.get(template_id), brand_id)
         return self.repo.create(brand_id, template_id, values, product_image_uri)
 
@@ -76,7 +76,7 @@ class CreativeService:
 
     def preview_for(self, brand_id: str, template_id: str, values: dict[str, str], product_image_uri: str | None) -> str:
         """The preview before a draft exists, and the one behind a draft's: the same compile as generation (ADR 0005 #1)."""
-        revision = self._published(template_id)
+        revision = published_revision(self.templates, template_id)
         check_template_brand(self.templates.get(template_id), brand_id)
         brand = load_brand(self.brands, self.settings, brand_id)
         return creative_document(revision, brand, values, self._product_path(revision, product_image_uri), "data")
@@ -105,7 +105,7 @@ class CreativeService:
         creative = self.repo.get(creative_id)
         self.repo.require_open(creative_id)  # a generated draft is a record; review a copy instead
         head = self.repo.head(creative_id)
-        revision = self._published(creative.template_id)
+        revision = published_revision(self.templates, creative.template_id)
         manifest, tset = Manifest.model_validate(revision.manifest), TemplateSettings.model_validate(revision.settings)
         fields = reviewable_fields(manifest, tset)
         brand = load_brand(self.brands, self.settings, creative.brand_id)
@@ -168,7 +168,7 @@ class CreativeService:
     def generate(self, creative_id: str) -> RunRecord:
         creative = self.repo.require_open(creative_id)
         head = self.repo.head(creative_id)
-        revision = self._published(creative.template_id)
+        revision = published_revision(self.templates, creative.template_id)
         manifest, tset = Manifest.model_validate(revision.manifest), TemplateSettings.model_validate(revision.settings)
         shown = {f.key for f in form_fields(manifest, tset) if f.kind != "image"}
         values = {k: v for k, v in head.values.items() if k in shown}  # fields the template dropped are kept, not rendered
@@ -220,11 +220,3 @@ class CreativeService:
             "can_undo": c.status == "open" and self.repo.can_undo(creative_id),
             "can_redo": c.status == "open" and self.repo.can_redo(creative_id),
         }
-
-    def _published(self, template_id: str) -> Revision:
-        if not self.templates.exists(template_id):
-            raise TemplateNotAvailable(f"Template '{template_id}' not found")
-        tpl, revision = self.templates.get(template_id), self.templates.published(template_id)
-        if tpl.status != "active" or revision is None:
-            raise TemplateNotAvailable(f"Template '{tpl.name}' is not available for generation")
-        return revision

@@ -5,8 +5,8 @@ from PIL import Image
 from marketing_automations.builder.compiler import CompileInput, compile_document
 from marketing_automations.builder.models import CANVAS_SIZE, TemplateSettings
 from marketing_automations.builder.seed import load_seed_parts
-from marketing_automations.engine.renderer import Renderer
-from marketing_automations.engine.validation import validate_render
+from marketing_automations.rendering.renderer import Renderer
+from marketing_automations.rendering.validation import validate_render
 
 
 def test_api_generates_validated_variations(client, settings, product_png):

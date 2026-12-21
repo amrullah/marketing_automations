@@ -1,6 +1,6 @@
 """Brand revision -> LoadedBrand (colour set, logo path, curated fonts). Replaces the old clients/ loader.
 
-The compiler and engine consume LoadedBrand exactly as before, so the rendering path does not change (ADR 0003 #1).
+The compiler and creatives package consume LoadedBrand exactly as before, so the rendering path does not change (ADR 0003 #1).
 """
 
 from dataclasses import dataclass

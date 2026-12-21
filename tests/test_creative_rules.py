@@ -4,7 +4,7 @@ from marketing_automations.builder.models import Manifest, TemplateSettings
 from marketing_automations.creatives.rules import (
     RUBRIC_KEYS, classify_outcome, mismatch_report, number_suggestions, validate_review,
 )
-from marketing_automations.engine.values import FormField, form_fields
+from marketing_automations.creatives.values import FormField, form_fields
 from tests.fakes import review_answer
 
 FIELDS = {

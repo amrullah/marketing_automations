@@ -8,7 +8,7 @@ import io
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
 
-from marketing_automations.engine.renderer import Renderer
+from marketing_automations.rendering.renderer import Renderer
 from tests.fakes import review_answer
 
 LONG_HOOK = "one two three four five six seven eight nine ten"
