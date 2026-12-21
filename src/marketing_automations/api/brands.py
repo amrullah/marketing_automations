@@ -1,4 +1,4 @@
-"""Brand kit HTTP API (ADR 0003 #8, #9). Thin: all logic lives in brand.service and storage.brand_io."""
+"""Brand kit HTTP API (ADR 0003 #8, #9). Thin: all logic lives in brand.service and brand.brand_io."""
 
 import logging
 from dataclasses import asdict
@@ -15,13 +15,13 @@ from ..brand.models import FONT_ROLES
 from ..brand.resolve import BrandError, BrandNotAvailable
 from ..brand.service import BrandService, resolve_colors
 from ..brand.svg import UnsafeSvg
-from ..builder import fonts
-from ..builder.colors import CORE_ROLES, DERIVED_ROLES
+from ..design import fonts
+from ..design.colors import CORE_ROLES, DERIVED_ROLES
 from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice
 from ..engine.renderer import RenderError
 from ..settings import Settings
-from ..storage.brand_io import BrandImportError, export_brand, import_brand
+from ..brand.brand_io import BrandImportError, export_brand, import_brand
 from ..storage.brands import Brand, BrandNotFound, BrandRepository, BrandRevision
 from ..storage.templates import TemplateNotFound, TemplateRepository
 

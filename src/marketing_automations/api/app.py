@@ -20,20 +20,20 @@ from .creatives import build_creatives_router
 from .builder import build_router
 from ..brand.resolve import BrandError, BrandNotAvailable
 from ..brand.service import BrandService
-from ..builder.fonts import FONTS_DIR
-from ..builder.fields import CATALOG
-from ..builder.models import Manifest, TemplateSettings
+from ..design.fonts import FONTS_DIR
+from ..design.fields import CATALOG
+from ..design.models import Manifest, TemplateSettings
 from ..engine.renderer import RenderError
 from ..engine.service import InvalidProductImage, ProductImageMissing, TemplateNotAvailable, WrongBrand, create_run
 from ..engine.values import ValuesInvalid, form_fields
 from ..logging_config import setup_logging
 from ..settings import InvalidMediaUri, Settings
-from ..storage.brand_io import ensure_brand_seeds
+from ..brand.brand_io import ensure_brand_seeds
 from ..storage.brands import BrandRepository
 from ..storage.database import Database
 from ..storage.db import RunRecord, RunRepository
 from ..storage.references import ReferenceRepository
-from ..storage.template_io import ensure_seed
+from ..builder.template_io import ensure_seed
 from ..storage.templates import TemplateRepository
 from .schemas import FieldOut, RunOut, TemplateOut, VariationOut
 

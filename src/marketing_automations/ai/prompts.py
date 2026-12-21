@@ -3,10 +3,10 @@
 import json
 from functools import lru_cache
 
-from ..builder import fonts
-from ..builder.colors import ALL_ROLES
-from ..builder.fields import CATALOG, STYLES
-from ..builder.models import POSITION_PRESETS
+from ..design import fonts
+from ..design.colors import ALL_ROLES
+from ..design.fields import CATALOG, STYLES
+from ..design.models import POSITION_PRESETS
 
 _STYLE_GUIDANCE = {
     "minimal_product": "The product is the hero: lots of whitespace, one strong headline, a small offer, a clear CTA.",

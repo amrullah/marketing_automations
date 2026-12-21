@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from marketing_automations.api.app import create_app
 from marketing_automations.brand.resolve import LoadedBrand, load_brand
 from marketing_automations.settings import Settings
-from marketing_automations.storage.brand_io import ensure_brand_seeds
+from marketing_automations.brand.brand_io import ensure_brand_seeds
 from marketing_automations.storage.brands import BrandRepository
 from marketing_automations.storage.database import Database
 

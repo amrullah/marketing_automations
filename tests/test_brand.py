@@ -4,7 +4,7 @@ import pytest
 
 from marketing_automations.brand.models import BrandFonts
 from marketing_automations.brand.resolve import BrandError, BrandNotAvailable, load_brand, resolve_values
-from marketing_automations.storage.brand_io import BrandImportError, _validate
+from marketing_automations.brand.brand_io import BrandImportError, _validate
 
 
 def test_loads_pinespin(pinespin):

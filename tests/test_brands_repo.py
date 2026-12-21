@@ -8,7 +8,7 @@ import zipfile
 import pytest
 
 from marketing_automations.builder.colors import resolve
-from marketing_automations.storage.brand_io import BrandImportError, export_brand, import_brand
+from marketing_automations.brand.brand_io import BrandImportError, export_brand, import_brand
 from marketing_automations.storage.brands import BrandNotFound, slugify
 from marketing_automations.storage.migrate import _scripts, migrate
 
@@ -74,7 +74,7 @@ def test_pinespin_seed_keeps_its_look(brand_repo, settings, pinespin):
     expected = resolve(old, {"surface": "#EADBC6", "muted_text": "#6B5646", "on_primary": "#F4EBDD"}).colors
     assert pinespin.color_set().colors == expected
     assert pinespin.logo_path.read_bytes().startswith(b"<svg") and "brands/pinespin/logo-" in rev.logo_uri
-    from marketing_automations.storage.brand_io import ensure_brand_seeds
+    from marketing_automations.brand.brand_io import ensure_brand_seeds
     ensure_brand_seeds(brand_repo, settings)  # idempotent: no second revision
     assert len(brand_repo.history("pinespin")) == 1
 

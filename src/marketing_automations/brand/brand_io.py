@@ -8,13 +8,13 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..ai.images import InvalidImage, check_image
-from ..brand.media import BrandInputError, check_logo, save_logo, save_reference
-from ..brand.models import BrandColors, BrandFile, BrandFonts
-from ..brand.svg import UnsafeSvg
-from ..builder.colors import resolve
-from ..builder.seed import SEEDS_DIR
+from ..design.colors import resolve
+from ..design.seed import SEEDS_DIR
 from ..settings import Settings
-from .brands import Brand, BrandRepository
+from ..storage.brands import Brand, BrandRepository
+from .media import BrandInputError, check_logo, save_logo, save_reference
+from .models import BrandColors, BrandFile, BrandFonts
+from .svg import UnsafeSvg
 
 BRAND_SEEDS_DIR = SEEDS_DIR / "brands"
 FORMAT_VERSION = 1

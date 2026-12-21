@@ -9,8 +9,8 @@ from ..ai.config import AIConfig
 from ..ai.images import shrink
 from ..ai.priced import AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
-from ..builder.models import CANVAS_SIZE, Manifest, TemplateSettings
-from ..builder.samples import sample_product
+from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
+from ..design.samples import sample_product
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..engine.compose import creative_document

@@ -14,12 +14,11 @@ from ..ai.backend import AIBackend
 from ..ai.config import AIConfig
 from ..ai.images import check_image
 from ..ai.priced import AINotConfigured, PricedAI
-from ..builder import fonts as font_catalog
-from ..builder.colors import DERIVED_ROLES, resolve
-from ..builder.compiler import CompileInput, compile_document, curated
-from ..builder.models import Manifest, TemplateSettings
-from ..builder.samples import sample_product
-from ..builder.stress import sample_values
+from ..design import fonts as font_catalog
+from ..design.colors import DERIVED_ROLES, resolve
+from ..design.compiler import CompileInput, compile_document, curated
+from ..design.models import Manifest, TemplateSettings
+from ..design.samples import sample_product, sample_values
 from ..costs.calls import CallLog
 from ..costs.pricing import PriceList
 from ..settings import Settings

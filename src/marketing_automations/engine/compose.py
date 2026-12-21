@@ -6,8 +6,8 @@ Preview calls it with asset_mode="data"; generation and review with "file". Noth
 from pathlib import Path
 
 from ..brand.resolve import LoadedBrand
-from ..builder.compiler import CompileInput, compile_document
-from ..builder.models import TemplateSettings
+from ..design.compiler import CompileInput, compile_document
+from ..design.models import TemplateSettings
 from ..storage.templates import Revision
 
 

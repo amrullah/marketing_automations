@@ -8,8 +8,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..builder.colors import ColorSet, resolve
-from ..builder.compiler import ResolvedFont, curated
+from ..design.colors import ColorSet, resolve
+from ..design.compiler import ResolvedFont, curated
 from ..settings import InvalidMediaUri, Settings
 from ..storage.brands import BrandNotFound, BrandRepository
 from .models import FONT_ROLES, BrandColors, BrandFonts

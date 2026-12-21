@@ -8,7 +8,7 @@ from marketing_automations.builder.seed import load_seed_parts
 from marketing_automations.settings import Settings
 from marketing_automations.storage.database import Database
 from marketing_automations.storage.migrate import migrate
-from marketing_automations.storage.template_io import (
+from marketing_automations.builder.template_io import (
     ImportError_, SEED_ID, ensure_seed, export_template, import_template,
 )
 from marketing_automations.storage.templates import NothingToUndo, TemplateRepository

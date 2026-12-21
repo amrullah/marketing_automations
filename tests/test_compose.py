@@ -4,7 +4,7 @@ import re
 
 from marketing_automations.engine.compose import creative_document
 from marketing_automations.storage.database import Database
-from marketing_automations.storage.template_io import ensure_seed
+from marketing_automations.builder.template_io import ensure_seed
 from marketing_automations.storage.templates import TemplateRepository
 
 VALUES = {"headline": "Fresh roast", "offer": "20% off", "cta": "Shop now"}

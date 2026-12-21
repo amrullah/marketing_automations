@@ -1,6 +1,6 @@
 """Pure rules for draft creatives: the review rubric's validation, the mismatch report and recorded outcomes."""
 
-from ..builder.models import Manifest, TemplateSettings
+from ..design.models import Manifest, TemplateSettings
 from ..engine.values import FormField, form_fields
 
 RUBRIC_KEYS = ("hook", "cta", "visual_style", "text_amount", "pushiness")

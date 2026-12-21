@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from ..builder.fields import CATALOG
-from ..builder.models import Manifest, TemplateSettings
+from ..design.fields import CATALOG
+from ..design.models import Manifest, TemplateSettings
 
 
 class ValuesInvalid(Exception):

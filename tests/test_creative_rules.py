@@ -50,7 +50,7 @@ def test_outcome_is_kept_undone_or_edited_after_applying():
 
 def _template(settings):
     from marketing_automations.storage.database import Database
-    from marketing_automations.storage.template_io import ensure_seed
+    from marketing_automations.builder.template_io import ensure_seed
     from marketing_automations.storage.templates import TemplateRepository
 
     repo = TemplateRepository(Database(settings.db_path))

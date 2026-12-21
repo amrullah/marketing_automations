@@ -6,11 +6,10 @@ from pathlib import Path
 
 from ..engine.renderer import Renderer, RenderError
 from ..engine.validation import validate_render
-from .colors import PRESET_PALETTES, preset
-from .compiler import CompileInput, compile_document
-from .fields import CATALOG, sample_text
-from .models import CANVAS_SIZE, Manifest, TemplateSettings
-from .samples import sample_product
+from ..design.colors import PRESET_PALETTES, preset
+from ..design.compiler import CompileInput, compile_document
+from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
+from ..design.samples import sample_product, sample_values
 
 TEXT_MODES = ("short", "long", "max")
 
@@ -32,16 +31,6 @@ class StressResult:
     def passed(self) -> bool:
         """Save rule: every fit check must pass. Contrast only warns."""
         return not self.fit_issues
-
-
-def sample_values(manifest: Manifest, settings: TemplateSettings, mode: str) -> dict[str, str]:
-    hidden = set(settings.hidden)
-    values = {}
-    for spec in manifest.fields:
-        if CATALOG[spec.key].kind == "image" or spec.key in hidden:
-            continue
-        values[spec.key] = sample_text(spec.key, mode, spec.max_chars or CATALOG[spec.key].default_max)
-    return values
 
 
 def run_stress_test(

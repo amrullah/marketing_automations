@@ -5,11 +5,12 @@ import json
 import zipfile
 from pathlib import Path
 
-from ..builder import contract
-from ..builder.models import Manifest, TemplateSettings
-from ..builder.seed import load_seed_parts
+from ..ai.images import save_reference
+from ..design import contract
+from ..design.models import Manifest, TemplateSettings
+from ..design.seed import load_seed_parts
 from ..settings import Settings
-from .templates import CopyError, Template, TemplateNotFound, TemplateRepository, new_id
+from ..storage.templates import CopyError, Template, TemplateNotFound, TemplateRepository, new_id
 
 SEED_ID = "minimal_product"
 FORMAT_VERSION = 1
@@ -98,8 +99,6 @@ def import_template_with_message(repo: TemplateRepository, settings: Settings, d
     )
     ref = next((n for n in z.namelist() if n.startswith("reference.")), None)
     if ref and Path(ref).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
-        from ..ai.images import save_reference  # local import: keeps storage importable without Pillow work
-
         uri, thumb = save_reference(settings, tpl.id, z.read(ref))
         repo.set_reference(tpl.id, uri, thumb)
         tpl = repo.get(tpl.id)

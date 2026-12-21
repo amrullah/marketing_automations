@@ -11,10 +11,10 @@ from pydantic import BaseModel
 from ..ai.backend import AIError, AIRefused
 from ..ai.images import MAX_UPLOAD_BYTES, InvalidImage, check_image
 from ..brand.resolve import BrandError, BrandNotAvailable
-from ..builder import fonts
-from ..builder.colors import PRESET_PALETTES
-from ..builder.fields import CATALOG, STYLES
-from ..builder.models import LOGO_CORNERS, POSITION_PRESETS
+from ..design import fonts
+from ..design.colors import PRESET_PALETTES
+from ..design.fields import CATALOG, STYLES
+from ..design.models import LOGO_CORNERS, POSITION_PRESETS
 from ..builder.service import BuilderError, BuilderService, RoundRejected, StressFailed
 from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice
@@ -22,7 +22,7 @@ from ..engine.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.references import ReferenceNotFound, ReferenceRepository
-from ..storage.template_io import ImportError_, export_template, import_template_with_message
+from ..builder.template_io import ImportError_, export_template, import_template_with_message
 from ..storage.templates import CopyError, NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
 

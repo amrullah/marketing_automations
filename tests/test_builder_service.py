@@ -10,7 +10,7 @@ from marketing_automations.builder.service import BuilderError, BuilderService, 
 from marketing_automations.costs.calls import CallLog
 from marketing_automations.costs.pricing import MissingPrice, PriceList, Usage
 from marketing_automations.settings import Settings
-from marketing_automations.storage.brand_io import ensure_brand_seeds
+from marketing_automations.brand.brand_io import ensure_brand_seeds
 from marketing_automations.storage.brands import BrandRepository
 from marketing_automations.storage.database import Database
 from marketing_automations.storage.templates import TemplateRepository

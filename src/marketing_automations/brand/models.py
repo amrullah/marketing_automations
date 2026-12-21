@@ -4,8 +4,8 @@ import re
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..builder import fonts as font_catalog
-from ..builder.colors import CORE_ROLES, DERIVED_ROLES
+from ..design import fonts as font_catalog
+from ..design.colors import CORE_ROLES, DERIVED_ROLES
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 FONT_ROLES = ("heading", "body")

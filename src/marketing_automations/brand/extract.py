@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from ..builder.colors import contrast_ratio, mix, to_hex
+from ..design.colors import contrast_ratio, mix, to_hex
 
 EXTRACTOR_VERSION = 1
 

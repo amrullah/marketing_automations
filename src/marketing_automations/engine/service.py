@@ -9,8 +9,8 @@ from datetime import datetime, timezone
 
 from ..ai.images import InvalidImage, check_image
 from ..brand.resolve import load_brand
-from ..builder.fields import CATALOG
-from ..builder.models import CANVAS_SIZE, Manifest, TemplateSettings
+from ..design.fields import CATALOG
+from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.db import RunRecord, RunRepository, VariationRecord

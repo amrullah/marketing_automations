@@ -25,12 +25,12 @@ from ..engine.renderer import Renderer
 from ..settings import Settings
 from ..storage.brands import BrandRepository
 from ..storage.templates import Revision, Template, TemplateRepository, new_id
-from . import contract
-from .colors import PRESET_PALETTES, preset
-from .compiler import CompileInput, compile_document
-from .fields import CATALOG, STYLES, clamp_max_chars
-from .models import CANVAS_SIZE, FieldSpec, Manifest, TemplateSettings
-from .samples import sample_product
+from ..design import contract
+from ..design.colors import PRESET_PALETTES, preset
+from ..design.compiler import CompileInput, compile_document
+from ..design.fields import CATALOG, STYLES, clamp_max_chars
+from ..design.models import CANVAS_SIZE, FieldSpec, Manifest, TemplateSettings
+from ..design.samples import sample_product
 from .stress import StressResult, run_stress_test, sample_values
 
 
