@@ -164,7 +164,7 @@ Delivery order as agreed: 1 → 2 → 3 → 4 → 5.
 | 2 | Template Builder: drag to move and resize elements | enhancement | Moving and resizing are the main AI failures; 3–5 templates a week | L | [spec](../specs/template-builder-drag-and-resize.md) |
 | 3 | Reference library: onboarding page, and picking a saved reference in Template Builder | user story | One reference produces many templates; scouting stays manual | S–M | [spec](../specs/reference-library.md) |
 | 4 | Brand-specific template copies: create from a base template, list per brand on Generate, note when the base has changed | user story | Client tweaks expected to grow with more clients | M | [spec](../specs/brand-template-copies.md) |
-| 5 | Image cleanup: crop and simple background removal for logos and product photos | enhancement | About 50% of logos, plus product photos, arrive with backgrounds | M | _not yet_ |
+| 5 | Image cleanup: crop and simple background removal for logos and product photos | enhancement | About 50% of logos, plus product photos, arrive with backgrounds | M | [spec](../specs/image-cleanup.md) |
 
 Outside the cycle: fix the rejection of .JPEG logos (direct bug fix).
 

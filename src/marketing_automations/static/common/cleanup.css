@@ -1,0 +1,14 @@
+/* Image cleanup view (ADR 0010 #8). Builds on styles.css and builder.css. */
+dialog.cleanup { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; color: var(--fg); }
+dialog.cleanup::backdrop { background: rgba(0, 0, 0, .45); }
+.cleanup h2 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.cleanup-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-height: 42px; margin-bottom: 8px; }
+.cleanup-tools select { width: auto; } .cleanup-tools .hint { margin: 0; }
+.cleanup-stage { margin: 12px auto; max-width: 100%; outline: 1px solid var(--line); }
+.cleanup-stage img { display: block; width: 100%; height: 100%; }
+.checker { background: repeating-conic-gradient(#d9d9d9 0% 25%, #fff 0% 50%) 0 0 / 20px 20px; }
+.cleanup-previews { display: flex; gap: 10px; margin-bottom: 14px; }
+.cleanup-previews figure { flex: 1 1 0; min-width: 0; }
+.cleanup-previews figure > div { height: 170px; display: grid; place-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.cleanup-previews img { max-width: 100%; max-height: 144px; }
+.cleanup-previews figcaption { text-transform: none; margin-top: 4px; }

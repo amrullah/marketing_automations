@@ -28,6 +28,7 @@ def test_batch_upload_shows_a_result_per_file_and_a_bad_one_does_not_stop_the_re
         page.goto(base + "/references")
         bad = {"name": "broken.png", "mimeType": "image/png", "buffer": b"not an image"}
         page.get_by_test_id("ref-upload-input").set_input_files([img("#aa0000", "red.png"), bad, img("#0000aa", "blue.png")])
+        page.get_by_test_id("cleanup-skip-all").click()
         results = page.get_by_test_id("ref-upload-results")
         results.get_by_text("red.png — Added").wait_for()
         results.get_by_text("blue.png — Added").wait_for()
@@ -67,6 +68,7 @@ def test_uploading_in_the_builder_requires_a_name_and_adds_to_the_library(live_s
         page.goto(base + "/builder")
         page.get_by_role("button", name="From a reference ad").click()
         page.get_by_test_id("ref-new-file").set_input_files(img("#445566", "found-it.png"))
+        page.get_by_test_id("cleanup-use").click()
         page.get_by_test_id("ref-new-name").fill("")
         page.get_by_test_id("ref-new-add").click()
         page.get_by_text("Give the reference a name.").wait_for()

@@ -1,5 +1,6 @@
 """Template Builder HTTP API. Thin: all logic lives in builder.service."""
 
+import hashlib
 import logging
 from dataclasses import asdict
 from typing import Literal
@@ -278,7 +279,8 @@ def build_router(
 
         def run():
             ext = check_image(data)
-            uri = f"builder/uploads/{tid}{ext}"
+            # Named by content: a new image is a new address, so the preview reloads (ADR 0010 #8).
+            uri = f"builder/uploads/{tid}-{hashlib.sha256(data).hexdigest()[:16]}{ext}"
             path = settings.media_path(uri)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)

@@ -1,6 +1,9 @@
 """A scripted AI backend: replays recorded answers, never calls the network."""
 
 import json
+import threading
+
+from PIL import Image, ImageChops
 
 from marketing_automations.ai.backend import AIRequest, AIResult, UsagePart
 from marketing_automations.builder.seed import load_seed_parts
@@ -49,3 +52,28 @@ def review_answer(**suggestions) -> dict:
         }
         for k in keys
     ]}
+
+
+class FakeRemover:
+    """A background remover without a model: near-white pixels become transparent."""
+
+    def __init__(self, key="main", label="Main (backend)", note=None, error=None, unavailable=None):
+        self.key, self.label, self.note = key, label, note
+        self.error, self.unavailable = error, unavailable
+        self.calls: list[tuple[int, int]] = []
+        self.hold = threading.Event()  # clear() it to keep a removal "working"
+        self.hold.set()
+
+    def unavailable_reason(self) -> str | None:
+        return self.unavailable
+
+    def remove(self, image: Image.Image) -> Image.Image:
+        self.calls.append(image.size)
+        self.hold.wait(10)
+        if self.error:
+            raise self.error
+        r, g, b = image.convert("RGB").split()
+        darkest = ImageChops.darker(ImageChops.darker(r, g), b)
+        out = image.convert("RGBA")
+        out.putalpha(darkest.point(lambda v: 0 if v > 240 else 255))
+        return out

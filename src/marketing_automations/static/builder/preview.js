@@ -2,6 +2,7 @@ import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalo
 import { post, request } from "./api.js";
 
 import { Frame as SharedFrame } from "../common/preview.js";
+import { cleanUp, takeFiles, PHOTO_BACKGROUNDS } from "../common/cleanup.js";
 import { Overlay } from "./overlay.js";
 import { warnings } from "./layout.js";
 
@@ -23,7 +24,9 @@ export function Preview({ tid, meta, head, draft, aids, onLive, onCommit, onNudg
   const label = (k) => meta.fields.find((m) => m.key === k)?.label || k;
 
   const upload = async (e) => {
-    const f = e.target.files[0]; if (!f) return;
+    const [picked] = takeFiles(e);
+    const f = picked && await cleanUp(picked, { removeBackground: true, backgrounds: PHOTO_BACKGROUNDS });
+    if (!f) return;
     const fd = new FormData(); fd.append("file", f);
     try { const r = await request("POST", `/api/builder/templates/${tid}/sample-image`, fd); setProductUri(r.uri); } catch (err) { alert(err.message); }
   };
@@ -58,7 +61,7 @@ export function Preview({ tid, meta, head, draft, aids, onLive, onCommit, onNudg
     <details><summary>Try your own text or product image</summary>
       ${textFields.map((f) => html`<label>${label(f.key)}<input type="text" maxlength=${f.max_chars} value=${values[f.key] || ""}
         onInput=${(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder="(sample text)" /></label>`)}
-      <label>Product image (${head.manifest.product_image_mode === "cutout" ? "cut-out" : "photo"} expected)<input type="file" accept="image/jpeg,image/png,image/webp" onChange=${upload} /></label>
+      <label>Product image (${head.manifest.product_image_mode === "cutout" ? "cut-out" : "photo"} expected)<input type="file" data-testid="sample-image-input" accept="image/jpeg,image/png,image/webp" onChange=${upload} /></label>
       ${productUri && html`<button class="link" onClick=${() => setProductUri(null)}>Use the built-in sample</button>`}</details>
   </div>`;
 }

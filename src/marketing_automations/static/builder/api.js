@@ -17,7 +17,7 @@ export async function request(method, url, body) {
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers["Content-Type"] = "application/json"; }
   const res = await fetch(url, opts);
   const type = res.headers.get("content-type") || "";
-  const data = type.includes("json") ? await res.json().catch(() => null) : await res.text();
+  const data = type.includes("json") ? await res.json().catch(() => null) : type.startsWith("image/") ? await res.blob() : await res.text();
   if (!res.ok) throw new ApiError(describe(data, res.status), data && data.detail);
   return data;
 }

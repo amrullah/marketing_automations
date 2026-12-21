@@ -51,6 +51,14 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 uv sync
 ```
 
+### Download the background removal model
+Used by **Remove background** when an image is uploaded. It runs on your machine: 224 MB to download once,
+and 5–10 GB of memory for a few seconds per image. Without it, everything else still works.
+```bash
+uv run python scripts/fetch_cleanup_model.py
+```
+To test it on this machine: `uv run pytest -m local_model` (free, not part of the normal test run).
+
 ### Environment configuration
 Create a `.env` file in the project root:
 ```

@@ -1,5 +1,6 @@
 import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
 import { get, post, request, money, when } from "../builder/api.js";
+import { cleanUp, takeFiles, LOGO_LIMIT } from "../common/cleanup.js";
 import { pending } from "./state.js";
 import { ReferenceImage } from "./image.js";
 import { ColorRoles, Swatches, LABEL } from "./colors.js";
@@ -54,12 +55,18 @@ function Preview({ meta, form }) {
 
 function Logo({ form, resolved, busy, onUpload, removed }) {
   const c = resolved?.colors || {};
+  const spots = [["background", "On the background"], ["primary", "On the primary colour"]].map(([r, label]) => ({ label, color: c[r] || form.colors[r] }));
+  const choose = async (e) => {
+    const [picked] = takeFiles(e);
+    const file = picked && await cleanUp(picked, { removeBackground: true, maxBytes: LOGO_LIMIT, backgrounds: spots });
+    if (file) onUpload(file);
+  };
   return html`<div class="panel"><h3>Logo <small>required · SVG, PNG, WEBP or JPEG</small></h3>
-    <input type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" disabled=${busy} onChange=${(e) => e.target.files[0] && onUpload(e.target.files[0])} />
+    <input type="file" accept=".svg,image/svg+xml,image/png,image/webp,image/jpeg" data-testid="logo-input" disabled=${busy} onChange=${choose} />
     ${removed?.length > 0 && html`<p class="warn">Removed from the SVG for safety: ${removed.join(", ")}. Check the logo still looks right.</p>`}
     ${form.logo_url ? html`<div class="logos">
-      ${[["background", "On the background"], ["primary", "On the primary colour"]].map(([r, l]) => html`<figure>
-        <div class="on" style=${`background:${c[r] || form.colors[r]}`}><img src=${form.logo_url} alt="Logo" /></div><figcaption>${l}</figcaption></figure>`)}
+      ${spots.map(({ label, color }) => html`<figure>
+        <div class="on" style=${`background:${color}`}><img src=${form.logo_url} alt="Logo" /></div><figcaption>${label}</figcaption></figure>`)}
     </div><p class="hint">One logo per brand. It should be easy to see on the brand's own background.</p>`
       : html`<p class="hint">Upload the logo as its own file (it can't be cut out of the reference image).</p>`}
   </div>`;

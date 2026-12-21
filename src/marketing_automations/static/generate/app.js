@@ -1,6 +1,7 @@
 import { html, render, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
 import { get, post, put, request, money, when } from "../builder/api.js";
 import { Frame } from "../common/preview.js";
+import { cleanUp, takeFiles, PHOTO_BACKGROUNDS } from "../common/cleanup.js";
 import { instantChecks, isChromium } from "./checks.js";
 import { MakeCopy, BaseNote } from "../builder/copy.js";
 
@@ -90,7 +91,9 @@ function App() {
   const change = (key, v) => { const next = { ...live.current.values, [key]: v }; edit(next); if (!live.current.creative) flush(); };
 
   const upload = async (e) => {
-    const file = e.target.files[0]; if (!file) return;
+    const [picked] = takeFiles(e);
+    const file = picked && await cleanUp(picked, { removeBackground: true, backgrounds: PHOTO_BACKGROUNDS });
+    if (!file) return;
     setError("");
     try {
       await flush();
@@ -207,7 +210,7 @@ function App() {
               onInput=${(e) => change(f.key, e.target.value)} onBlur=${flush} /></label>
             ${checks.perField[f.key] && html`<p class="warn" data-testid=${`warning-${f.key}`}>${checks.perField[f.key]}</p>`}`)}
           ${wantsImage && html`<label>Product image <span class="hint">(${template.product_image_mode === "cutout" ? "a cut-out with a transparent background" : "a photo"})</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled=${closed} onChange=${upload} /></label>
+            <input type="file" accept="image/jpeg,image/png,image/webp" data-testid="product-image-input" disabled=${closed} onChange=${upload} /></label>
             ${head?.product_image_url && html`<img class="thumb" alt="" src=${head.product_image_url} />`}`}
           <p><button data-testid="generate-button" disabled=${!!busy || closed || !template || !brandId} onClick=${generate}>${busy === "generate" ? "Generating…" : "Generate"}</button></p>
         </section>`}

@@ -14,7 +14,11 @@ from ..builder.service import BuilderService
 from ..creatives.service import CreativeService
 from ..storage.app_settings import AppSettingsRepository
 from ..storage.creatives import CreativeRepository
+from ..cleanup.local import LocalRemover
+from ..cleanup.nobg import NobgRemover
+from ..cleanup.removers import BackgroundRemover
 from .brands import build_brand_router
+from .images import build_images_router
 from .references import build_references_router
 from .creatives import build_creatives_router
 from .builder import build_router
@@ -81,7 +85,8 @@ def _default_backend() -> AIBackend | None:
     return backend
 
 
-def create_app(settings: Settings | None = None, backend: AIBackend | None = None, use_default_backend: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None, backend: AIBackend | None = None, use_default_backend: bool = True,
+               removers: list[BackgroundRemover] | None = None) -> FastAPI:
     settings = settings or Settings.default()
     settings.runs_dir.mkdir(parents=True, exist_ok=True)
     db = Database(settings.db_path)
@@ -103,6 +108,7 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     app.state.builder, app.state.brands = builder, brand_repo
     app.include_router(build_router(settings, templates, calls, builder, brand_repo, reference_repo))
     app.include_router(build_references_router(settings, reference_repo))
+    app.include_router(build_images_router([LocalRemover(), NobgRemover()] if removers is None else removers))
     creative_repo = CreativeRepository(db)
     creative_svc = CreativeService(settings, creative_repo, repo, templates, brand_repo, calls, prices, backend)
     app.include_router(build_creatives_router(creative_svc, creative_repo, AppSettingsRepository(db),

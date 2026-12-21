@@ -1,5 +1,6 @@
 import { html, useState } from "../vendor/htm-preact-standalone.module.js";
 import { request } from "../builder/api.js";
+import { cleanUpAll, takeFiles } from "../common/cleanup.js";
 
 export const MAX_FILES = 20;
 const PARALLEL = 3;
@@ -9,11 +10,12 @@ export function Upload({ onChanged }) {
   const [rows, setRows] = useState([]);
 
   async function start(e) {
-    const files = [...e.target.files].slice(0, MAX_FILES);
-    e.target.value = "";
-    if (!files.length) return;
-    const over = e.target.files.length > MAX_FILES;
-    const initial = files.map((f) => ({ name: f.name, state: "waiting", text: "Waiting…" }));
+    const all = takeFiles(e), chosen = all.slice(0, MAX_FILES);
+    if (!chosen.length) return;
+    const over = all.length > MAX_FILES;
+    setRows([]);
+    const files = await cleanUpAll(chosen);  // each file in turn, crop only; null = closed without using it (ADR 0010 #8)
+    const initial = chosen.map((f, i) => ({ name: f.name, ...(files[i] ? { state: "waiting", text: "Waiting…" } : { state: "skipped", text: "Not added" }) }));
     setRows(over ? [{ name: "", state: "error", text: `Only the first ${MAX_FILES} images were taken.` }, ...initial] : initial);
     const offset = over ? 1 : 0;
     const set = (i, patch) => setRows((r) => r.map((x, j) => (j === i + offset ? { ...x, ...patch } : x)));
@@ -21,6 +23,7 @@ export function Upload({ onChanged }) {
     async function worker() {
       while (next < files.length) {
         const i = next++;
+        if (!files[i]) continue;
         set(i, { state: "busy", text: "Uploading…" });
         const fd = new FormData(); fd.append("file", files[i]);
         try {
