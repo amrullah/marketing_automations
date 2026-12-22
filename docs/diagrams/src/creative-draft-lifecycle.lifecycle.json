@@ -1,0 +1,66 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Creative draft lifecycle",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "creative-draft-lifecycle.html"
+  },
+  "mainPath": ["new", "open", "generated"],
+  "states": [
+    {
+      "id": "new",
+      "type": "start",
+      "label": "New draft",
+      "sublabel": "brand + template chosen",
+      "detail": "Created on the Generate page with its first revision (source create)."
+    },
+    {
+      "id": "open",
+      "type": "active",
+      "label": "Open",
+      "sublabel": "editable, undo + redo",
+      "detail": "Typing is saved as a revision on blur or after 1 s idle. Applying AI critique suggestions adds one revision (source apply), so a single undo reverts them. Undo, redo and edits work only while the draft is open."
+    },
+    {
+      "id": "generated",
+      "type": "success",
+      "label": "Generated",
+      "sublabel": "closed, linked to its run",
+      "detail": "Generate renders the head revision, saves the run, closes the draft and records each applied suggestion as kept, undone or edited after apply."
+    },
+    {
+      "id": "archived",
+      "type": "neutral",
+      "label": "Archived",
+      "sublabel": "set aside, not deleted",
+      "detail": "Only an archived draft can be reopened."
+    },
+    {
+      "id": "copy",
+      "type": "start",
+      "label": "Edit a copy",
+      "sublabel": "new open draft",
+      "detail": "Copies the head values and product image into a new draft (source copy, copied_from_id). The generated creative stays unchanged."
+    }
+  ],
+  "transitions": [
+    { "id": "d1", "from": "new", "to": "open", "label": "first revision", "variant": "emphasis" },
+    { "id": "d2", "from": "open", "to": "generated", "label": "Generate", "variant": "emphasis" },
+    { "id": "d3", "from": "open", "to": "archived", "label": "Archive", "variant": "dashed" },
+    { "id": "d4", "from": "archived", "to": "open", "label": "Reopen", "variant": "dashed" },
+    { "id": "d5", "from": "generated", "to": "copy", "label": "Edit a copy", "variant": "dashed" },
+    { "id": "d6", "from": "copy", "to": "open", "label": "new draft opens", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Why drafts close",
+      "items": [
+        "A generated PNG always matches the revision that made it",
+        "Applied suggestions that were kept or undone show if the critique helps"
+      ]
+    }
+  ]
+}

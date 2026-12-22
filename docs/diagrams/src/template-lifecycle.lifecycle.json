@@ -1,0 +1,76 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Template lifecycle",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "template-lifecycle.html"
+  },
+  "mainPath": ["created", "draft", "stress", "active"],
+  "states": [
+    {
+      "id": "created",
+      "type": "start",
+      "label": "Created",
+      "sublabel": "AI draft, duplicate, import or brand copy",
+      "detail": "The first revision becomes the head. Nothing is published yet."
+    },
+    {
+      "id": "draft",
+      "type": "active",
+      "label": "Draft",
+      "sublabel": "head moves, nothing published",
+      "detail": "Every AI round, control change or drag adds a child revision of the head. Undo moves the head to its parent, redo to its newest child. Only the newest 100 revisions are kept, plus protected ones."
+    },
+    {
+      "id": "stress",
+      "type": "decision",
+      "label": "Stress test",
+      "sublabel": "on Save",
+      "detail": "Short, long and max text, and the long text on every preset palette. Every text must fit; contrast only warns."
+    },
+    {
+      "id": "active",
+      "type": "success",
+      "label": "Active",
+      "sublabel": "published = head at Save",
+      "detail": "Listed on Generate. Generate always uses published_revision_id, so further edits to the head do not change output until the next Save."
+    },
+    {
+      "id": "blocked",
+      "type": "failure",
+      "label": "Save blocked",
+      "sublabel": "text does not fit",
+      "detail": "The owner fixes the template, or chooses Save anyway to publish regardless."
+    },
+    {
+      "id": "retired",
+      "type": "neutral",
+      "label": "Retired",
+      "sublabel": "hidden from Generate",
+      "detail": "Unretire returns it to Active when it has a published revision, otherwise to Draft. Nothing is deleted."
+    }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "created", "to": "draft", "label": "first revision", "variant": "emphasis" },
+    { "id": "t2", "from": "draft", "to": "stress", "label": "Save", "variant": "emphasis" },
+    { "id": "t3", "from": "stress", "to": "active", "label": "all text fits", "variant": "emphasis" },
+    { "id": "t4", "from": "stress", "to": "blocked", "label": "text overflows", "variant": "security" },
+    { "id": "t5", "from": "blocked", "to": "active", "label": "Save anyway", "variant": "dashed" },
+    { "id": "t6", "from": "blocked", "to": "draft", "label": "fix and retry", "variant": "dashed" },
+    { "id": "t7", "from": "active", "to": "stress", "label": "edit, then Save again", "variant": "dashed" },
+    { "id": "t8", "from": "active", "to": "retired", "label": "Retire", "variant": "dashed" },
+    { "id": "t9", "from": "retired", "to": "active", "label": "Unretire (was published)", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Head vs published",
+      "items": [
+        "The head is what you are editing; undo and redo move it",
+        "Published is what Generate uses; only Save moves it"
+      ]
+    }
+  ]
+}

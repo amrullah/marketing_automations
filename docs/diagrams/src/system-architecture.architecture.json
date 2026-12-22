@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "marketing_automations system architecture",
+    "locale": "en",
+    "output": "system-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Browser pages",
+      "sublabel": "Generate, Builder, Brands, References",
+      "detail": "static/: plain HTML pages with Preact + htm and no build step, plus /settings. Shared cleanup dialog and live preview iframe in static/common/."
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI app",
+      "sublabel": "api/ routers + wiring",
+      "detail": "api/app.py builds every repository and service and mounts the routers: builder, brands, creatives, references, images (cleanup), plus run endpoints and /media."
+    },
+    {
+      "id": "creatives",
+      "type": "backend",
+      "label": "Creatives",
+      "sublabel": "creatives/ drafts + generate",
+      "detail": "Drafts with undo and redo, live preview, AI critique, apply suggestions, and create_run (creatives/generate.py)."
+    },
+    {
+      "id": "builder",
+      "type": "backend",
+      "label": "Template Builder",
+      "sublabel": "builder/ AI rounds + stress",
+      "detail": "AI create, edit and suggest rounds checked against the template contract, drag layout, stress test, publish, brand copies, import and export."
+    },
+    {
+      "id": "brand",
+      "type": "backend",
+      "label": "Brand Kits",
+      "sublabel": "brand/ colours, fonts, logo",
+      "detail": "Colour extraction from one client image with no AI. The optional \"Suggest a font\" is the only AI call. Brand revisions with history and restore."
+    },
+    {
+      "id": "cleanup",
+      "type": "backend",
+      "label": "Image cleanup",
+      "sublabel": "cleanup/ background removal",
+      "detail": "Main: local rembg + BiRefNet-lite model (needs the downloaded model file). Secondary: the outside nobg service. Crop runs in the browser."
+    },
+    {
+      "id": "design",
+      "type": "backend",
+      "label": "Design core",
+      "sublabel": "design/ compiler + contract",
+      "detail": "Pure template logic: compile_document, the contract, manifest and settings models, field catalogue, colours, fonts and fit.js. Imports no other package."
+    },
+    {
+      "id": "rendering",
+      "type": "backend",
+      "label": "Rendering",
+      "sublabel": "rendering/ Playwright + checks",
+      "detail": "The Renderer and validate_render, shared by generation and the builder's stress test (ADR 0009)."
+    },
+    {
+      "id": "ai",
+      "type": "backend",
+      "label": "AI layer",
+      "sublabel": "ai/ + costs/",
+      "detail": "PricedAI: price check from prices.toml, output validation with one retry, and an ai_calls row for every call. Model and effort per feature in ai/config.py."
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "SQLite + media",
+      "sublabel": "storage/, data/",
+      "detail": "Repositories for templates, brands, creatives, references, runs, ai_calls and app settings. Numbered SQL migrations. Files live under the git-ignored data/ folder."
+    },
+    {
+      "id": "anthropic",
+      "type": "external",
+      "label": "Anthropic API",
+      "sublabel": "Claude Opus / Sonnet"
+    },
+    {
+      "id": "chromium",
+      "type": "external",
+      "label": "Chromium",
+      "sublabel": "1080 x 1350 PNG"
+    },
+    {
+      "id": "nobg",
+      "type": "external",
+      "label": "nobg service",
+      "sublabel": "optional, outside"
+    }
+  ],
+  "connections": [
+    { "id": "c1", "from": "ui", "to": "api", "label": "HTTP / JSON", "variant": "emphasis" },
+    { "id": "c2", "from": "api", "to": "creatives", "label": "drafts, generate", "variant": "emphasis" },
+    { "id": "c3", "from": "api", "to": "builder", "label": "templates" },
+    { "id": "c4", "from": "api", "to": "brand", "label": "brands" },
+    { "id": "c5", "from": "api", "to": "cleanup", "label": "remove background" },
+    { "id": "c6", "from": "creatives", "to": "design", "label": "compile", "variant": "emphasis" },
+    { "id": "c7", "from": "builder", "to": "design", "label": "compile, contract" },
+    { "id": "c8", "from": "creatives", "to": "rendering", "label": "render + check", "variant": "emphasis" },
+    { "id": "c9", "from": "builder", "to": "rendering", "label": "stress test" },
+    { "id": "c10", "from": "rendering", "to": "chromium", "label": "screenshot", "variant": "emphasis" },
+    { "id": "c11", "from": "creatives", "to": "ai", "label": "critique", "variant": "dashed" },
+    { "id": "c12", "from": "builder", "to": "ai", "label": "AI rounds", "variant": "dashed" },
+    { "id": "c13", "from": "brand", "to": "ai", "label": "font suggestion", "variant": "dashed" },
+    { "id": "c14", "from": "ai", "to": "anthropic", "label": "priced call", "variant": "dashed" },
+    { "id": "c15", "from": "cleanup", "to": "nobg", "label": "Secondary only", "variant": "dashed" },
+    { "id": "c16", "from": "creatives", "to": "store", "label": "drafts, runs", "variant": "emphasis" },
+    { "id": "c17", "from": "builder", "to": "store", "label": "revisions" },
+    { "id": "c18", "from": "brand", "to": "store", "label": "brand revisions" },
+    { "id": "c19", "from": "ai", "to": "store", "label": "ai_calls" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Where AI lives",
+      "items": [
+        "Only builder, brand fonts and the critique call ai/",
+        "Generate is deterministic: compile, render, check"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Layering",
+      "items": [
+        "builder and creatives both use rendering, never each other",
+        "design and storage import no sibling package"
+      ]
+    }
+  ]
+}

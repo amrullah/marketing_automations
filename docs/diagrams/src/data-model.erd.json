@@ -1,0 +1,714 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "Data model",
+  "locale": "en",
+  "output": "data-model.html",
+  "quality_profile": "standard"
+ },
+ "layout": {
+  "mode": "grid"
+ },
+ "entities": [
+  {
+   "id": "reference_ads",
+   "label": "reference_ads",
+   "tag": "references",
+   "row": 0,
+   "col": 0,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "source_url",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "content_hash",
+     "type": "TEXT",
+     "key": "uk"
+    },
+    {
+     "name": "image_uri",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "Shared library of scouted reference ads (ADR 0007). content_hash is unique, so the same image is stored once."
+  },
+  {
+   "id": "reference_ad_tags",
+   "label": "reference_ad_tags",
+   "tag": "references",
+   "row": 1,
+   "col": 0,
+   "attributes": [
+    {
+     "name": "reference_id",
+     "type": "TEXT",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "reference_ads.id"
+    },
+    {
+     "name": "tag_id",
+     "type": "INTEGER",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "reference_tags.id"
+    }
+   ]
+  },
+  {
+   "id": "reference_tags",
+   "label": "reference_tags",
+   "tag": "references",
+   "row": 2,
+   "col": 0,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "text",
+     "type": "TEXT",
+     "key": "uk"
+    }
+   ]
+  },
+  {
+   "id": "templates",
+   "label": "templates",
+   "tag": "templates",
+   "row": 0,
+   "col": 1,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "style",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "head_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "published_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "reference_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "reference_ads.id"
+    },
+    {
+     "name": "brand_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "brands.id"
+    },
+    {
+     "name": "base_template_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "templates.id"
+    },
+    {
+     "name": "base_revision_id",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "A NULL brand_id is a base template; otherwise it is a brand-specific copy of base_template_id (ADR 0008). head_ and published_revision_id have no foreign key."
+  },
+  {
+   "id": "template_revisions",
+   "label": "template_revisions",
+   "tag": "templates",
+   "row": 1,
+   "col": 1,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "templates.id"
+    },
+    {
+     "name": "parent_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "html",
+     "type": "TEXT"
+    },
+    {
+     "name": "css",
+     "type": "TEXT"
+    },
+    {
+     "name": "settings",
+     "type": "TEXT"
+    },
+    {
+     "name": "manifest",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "Generation always uses the revision in templates.published_revision_id."
+  },
+  {
+   "id": "brands",
+   "label": "brands",
+   "tag": "brands",
+   "row": 0,
+   "col": 2,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "current_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "brand_revisions",
+   "label": "brand_revisions",
+   "tag": "brands",
+   "row": 1,
+   "col": 2,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "brand_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "brands.id"
+    },
+    {
+     "name": "parent_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "colors",
+     "type": "TEXT"
+    },
+    {
+     "name": "fonts",
+     "type": "TEXT"
+    },
+    {
+     "name": "logo_uri",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "creatives",
+   "label": "creatives",
+   "tag": "drafts",
+   "row": 0,
+   "col": 3,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "brand_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "head_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "copied_from_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "run_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "A draft. brand_id, template_id and run_id are logical references, not declared foreign keys."
+  },
+  {
+   "id": "creative_revisions",
+   "label": "creative_revisions",
+   "tag": "drafts",
+   "row": 1,
+   "col": 3,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "creative_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "creatives.id"
+    },
+    {
+     "name": "parent_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "values_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "product_image_uri",
+     "type": "TEXT"
+    },
+    {
+     "name": "note",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "The revision tree behind undo and redo. parent_id gives the tree, with no foreign key."
+  },
+  {
+   "id": "creative_reviews",
+   "label": "creative_reviews",
+   "tag": "drafts",
+   "row": 2,
+   "col": 3,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "creative_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "creatives.id"
+    },
+    {
+     "name": "creative_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "ai_call_id",
+     "type": "INTEGER"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "result_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "critique_suggestions",
+   "label": "critique_suggestions",
+   "tag": "drafts",
+   "row": 3,
+   "col": 3,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "creative_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "creatives.id"
+    },
+    {
+     "name": "run_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "ai_call_id",
+     "type": "INTEGER"
+    },
+    {
+     "name": "field",
+     "type": "TEXT"
+    },
+    {
+     "name": "before",
+     "type": "TEXT"
+    },
+    {
+     "name": "suggested",
+     "type": "TEXT"
+    },
+    {
+     "name": "outcome",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "One row per applied suggestion: kept, undone or edited_after_apply."
+  },
+  {
+   "id": "runs",
+   "label": "runs",
+   "tag": "output",
+   "row": 0,
+   "col": 4,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "client",
+     "type": "TEXT"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "brand_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "creative_revision_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "product_image",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "client holds the brand id. template_id, revision_id, brand_revision_id and creative_revision_id are logical references with no foreign key."
+  },
+  {
+   "id": "variations",
+   "label": "variations",
+   "tag": "output",
+   "row": 1,
+   "col": 4,
+   "attributes": [
+    {
+     "name": "run_id",
+     "type": "TEXT",
+     "key": [
+      "pk",
+      "fk"
+     ],
+     "references": "runs.id"
+    },
+    {
+     "name": "idx",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "values_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "issues",
+     "type": "TEXT"
+    },
+    {
+     "name": "image",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "ai_calls",
+   "label": "ai_calls",
+   "tag": "output",
+   "row": 2,
+   "col": 4,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "feature",
+     "type": "TEXT"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "brand_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "creative_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "requested_model",
+     "type": "TEXT"
+    },
+    {
+     "name": "cost_micro_usd",
+     "type": "INTEGER"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ],
+   "detail": "Every AI call with token counts and cost. All the ids are logical references."
+  }
+ ],
+ "relationships": [
+  {
+   "id": "rat_ref",
+   "from": "reference_ad_tags",
+   "to": "reference_ads",
+   "label": "tags",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "rat_tag",
+   "from": "reference_ad_tags",
+   "to": "reference_tags",
+   "label": "tag",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "t_ref",
+   "from": "templates",
+   "to": "reference_ads",
+   "label": "reference",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "fromOptional": true,
+   "identifying": false,
+   "variant": "dashed"
+  },
+  {
+   "id": "t_brand",
+   "from": "templates",
+   "to": "brands",
+   "label": "copy for",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "fromOptional": true,
+   "identifying": false,
+   "variant": "dashed"
+  },
+  {
+   "id": "tr_t",
+   "from": "template_revisions",
+   "to": "templates",
+   "label": "revision of",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "br_b",
+   "from": "brand_revisions",
+   "to": "brands",
+   "label": "revision of",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "cr_c",
+   "from": "creative_revisions",
+   "to": "creatives",
+   "label": "revision of",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "crev_c",
+   "from": "creative_reviews",
+   "to": "creatives",
+   "label": "review of",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "cs_c",
+   "from": "critique_suggestions",
+   "to": "creatives",
+   "label": "from draft",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "v_r",
+   "from": "variations",
+   "to": "runs",
+   "label": "variation of",
+   "fromCardinality": "many",
+   "toCardinality": "one"
+  },
+  {
+   "id": "c_t",
+   "from": "creatives",
+   "to": "templates",
+   "label": "uses (logical)",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "identifying": false,
+   "variant": "dashed"
+  },
+  {
+   "id": "r_c",
+   "from": "runs",
+   "to": "creative_revisions",
+   "label": "from revision (logical)",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "fromOptional": true,
+   "identifying": false,
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Revisions, not edits",
+   "items": [
+    "Templates, brands and drafts keep a revision table each",
+    "Runs record the revision ids they used"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Few declared foreign keys",
+   "items": [
+    "Solid lines are declared FKs, dashed lines are logical links",
+    "Runs, drafts and ai_calls link by id with no constraint"
+   ]
+  }
+ ]
+}

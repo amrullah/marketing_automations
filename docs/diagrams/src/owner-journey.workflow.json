@@ -1,0 +1,339 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "From a new client to a ready-to-post creative",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "output": "owner-journey.html"
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "brands",
+      "label": "Brand Kits  /brands"
+    },
+    {
+      "id": "refs",
+      "label": "References  /references"
+    },
+    {
+      "id": "builder",
+      "label": "Template Builder  /builder"
+    },
+    {
+      "id": "generate",
+      "label": "Generate  /"
+    },
+    {
+      "id": "ex",
+      "label": "Stops and fixes",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "client",
+    "kit",
+    "draft_tpl",
+    "tweak",
+    "stress",
+    "publish",
+    "creative",
+    "render",
+    "png"
+  ],
+  "nodes": [
+    {
+      "id": "client",
+      "lane": "brands",
+      "type": "external",
+      "icon": "person",
+      "label": "New client",
+      "sublabel": "one of their images",
+      "detail": "Roughly a monthly event. Target: a brand kit from one image in under 5 minutes (ADR 0003)."
+    },
+    {
+      "id": "kit",
+      "lane": "brands",
+      "type": "backend",
+      "label": "Brand kit",
+      "sublabel": "colours, fonts, logo",
+      "tag": "no AI for colours",
+      "detail": "Colours are extracted from the client image without AI, so the result is free and the same every time. Fonts come from a curated catalogue; \"Suggest a font\" is the only AI call and runs only on request. Every save is a brand revision with history and restore."
+    },
+    {
+      "id": "cleanup",
+      "lane": "brands",
+      "type": "frontend",
+      "icon": "edit",
+      "label": "Image cleanup",
+      "sublabel": "crop + remove background",
+      "detail": "Offered at every image upload (logo, product photo, reference). Crop runs in the browser. Background removal runs on the backend: Main is the local BiRefNet-lite model, Secondary is the outside nobg service. Only the cleaned image is kept (ADR 0010)."
+    },
+    {
+      "id": "ref",
+      "lane": "refs",
+      "type": "database",
+      "label": "Saved ad",
+      "sublabel": "reference for layout",
+      "detail": "A shared, brand-neutral library. A template can start from a saved reference, a fresh upload, or a text prompt only (ADR 0007)."
+    },
+    {
+      "id": "draft_tpl",
+      "lane": "builder",
+      "type": "backend",
+      "icon": "ai",
+      "label": "AI template draft",
+      "sublabel": "HTML/CSS under a contract",
+      "detail": "Claude writes the markup and CSS. The tool parses every AI round and enforces the contract (slots from the field catalogue, colour and font roles). A round that breaks the contract fails and changes nothing (ADR 0002)."
+    },
+    {
+      "id": "tweak",
+      "lane": "builder",
+      "type": "frontend",
+      "label": "Tweak",
+      "sublabel": "controls, AI chat, drag",
+      "detail": "Simple controls, AI edit and AI suggest rounds, and drag to move or resize text elements (ADR 0006). Every change is a revision with undo and redo (ADR 0004)."
+    },
+    {
+      "id": "stress",
+      "lane": "builder",
+      "type": "security",
+      "label": "Stress test",
+      "sublabel": "short, long, max text",
+      "detail": "Renders short, long and max text in Playwright, and the long text on every preset palette. Every text must fit; contrast only warns."
+    },
+    {
+      "id": "publish",
+      "lane": "builder",
+      "type": "backend",
+      "label": "Publish",
+      "sublabel": "head becomes published",
+      "detail": "Generate always uses the published revision, so later edits never change what Generate produces until you publish again."
+    },
+    {
+      "id": "copy",
+      "lane": "builder",
+      "type": "backend",
+      "label": "Brand copy",
+      "sublabel": "optional, per brand",
+      "detail": "A full, independent template owned by one brand, made from a base template. Listed first on Generate for that brand, with a note when the base changes (ADR 0008)."
+    },
+    {
+      "id": "creative",
+      "lane": "generate",
+      "type": "frontend",
+      "label": "Creative draft",
+      "sublabel": "copy + product photo",
+      "detail": "Saved as you type, with undo and redo. Live preview and instant word-count checks never block generation (ADR 0005)."
+    },
+    {
+      "id": "critique",
+      "lane": "generate",
+      "type": "backend",
+      "icon": "ai",
+      "label": "AI critique",
+      "sublabel": "optional, rubric",
+      "detail": "Reviews the rendered creative against a fixed rubric. Its copy suggestions can be applied as one undo step. Priced and logged in ai_calls."
+    },
+    {
+      "id": "render",
+      "lane": "generate",
+      "type": "backend",
+      "label": "Generate",
+      "sublabel": "compile + Playwright",
+      "tag": "no AI",
+      "detail": "Deterministic: compile the published template with the brand and copy, render 1080 x 1350 in Chromium, check text fit, image and font loading."
+    },
+    {
+      "id": "png",
+      "lane": "generate",
+      "type": "database",
+      "label": "Final PNG",
+      "sublabel": "saved run, draft closed",
+      "detail": "The run records the template, brand and draft revisions it used. To change a generated creative, use Edit a copy."
+    },
+    {
+      "id": "round_failed",
+      "lane": "ex",
+      "type": "security",
+      "label": "AI round rejected",
+      "sublabel": "contract broken",
+      "detail": "The template stays at its previous revision."
+    },
+    {
+      "id": "stress_failed",
+      "lane": "ex",
+      "type": "security",
+      "label": "Text does not fit",
+      "sublabel": "fix, or Save anyway",
+      "detail": "Publishing is blocked until the template is fixed or the owner chooses Save anyway."
+    },
+    {
+      "id": "render_failed",
+      "lane": "ex",
+      "type": "security",
+      "label": "Render issues",
+      "sublabel": "saved with reasons",
+      "detail": "A failed variation is still saved with its issues so the result panel can show why."
+    }
+  ],
+  "edges": [
+    {
+      "id": "m1",
+      "from": "client",
+      "to": "kit",
+      "label": "upload image",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m2",
+      "from": "kit",
+      "to": "draft_tpl",
+      "label": "brand ready",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m3",
+      "from": "draft_tpl",
+      "to": "tweak",
+      "label": "contract OK",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m4",
+      "from": "tweak",
+      "to": "stress",
+      "label": "Save",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m5",
+      "from": "stress",
+      "to": "publish",
+      "label": "all text fits",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m6",
+      "from": "publish",
+      "to": "creative",
+      "label": "pick template",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m7",
+      "from": "creative",
+      "to": "render",
+      "label": "Generate",
+      "variant": "emphasis"
+    },
+    {
+      "id": "m8",
+      "from": "render",
+      "to": "png",
+      "label": "checks pass",
+      "variant": "emphasis"
+    },
+    {
+      "id": "b1",
+      "from": "kit",
+      "to": "cleanup",
+      "label": "logo upload",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "b2",
+      "from": "ref",
+      "to": "draft_tpl",
+      "label": "inspire layout",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "b3",
+      "from": "publish",
+      "to": "copy",
+      "label": "copy for a brand",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "b4",
+      "from": "copy",
+      "to": "creative",
+      "label": "listed first",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "b5",
+      "from": "creative",
+      "to": "critique",
+      "label": "Review",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "b6",
+      "from": "critique",
+      "to": "render",
+      "label": "apply, then generate",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "x1",
+      "from": "draft_tpl",
+      "to": "round_failed",
+      "label": "contract broken",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "x2",
+      "from": "stress",
+      "to": "stress_failed",
+      "label": "text overflows",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "x3",
+      "from": "stress_failed",
+      "to": "tweak",
+      "label": "fix template",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "x4",
+      "from": "render",
+      "to": "render_failed",
+      "label": "issues found",
+      "variant": "security",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "AI only while designing",
+      "items": [
+        "Claude drafts templates, suggests fonts and critiques copy",
+        "Generate itself makes no AI call: compile, render, check"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Everything has history",
+      "items": [
+        "Templates, brands and drafts are revision trees",
+        "Undo and redo everywhere; Generate uses the published revision"
+      ]
+    }
+  ]
+}

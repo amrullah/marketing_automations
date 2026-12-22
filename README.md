@@ -1,221 +1,199 @@
 # Marketing Automations
 
-## 1. What is it & Purpose
+A local web app for a one-person digital marketing agency. It turns a client's brand and a reusable
+template into ready-to-post ad images, and takes the repetitive work out of setting up brands,
+designing templates and checking copy.
 
-**marketing_automations** is an automation suite designed for single-person digital marketing agencies. It streamlines time-consuming and repetitive tasks—from creative generation to campaign analysis—so you can focus on strategy and results.
+Built so far: brand kits, an AI-assisted template builder and creative generation with live preview and
+AI critique. Next: insights from Meta and Google Ads performance data.
 
-The goal is simple: automate the menial work and amplify your creative capacity.
+![From a new client to a ready-to-post creative](docs/diagrams/owner-journey.svg)
 
-## 2. Features & Use Cases Implemented
+## Quick start
 
-Currently implemented automations:
-
-- **Template Builder & Brand Kit** — Create, store, and manage reusable creative templates with brand-specific customizations. Set up once, reuse infinitely.
-- **Creative Patterns Library** — A proof-of-concept system for organizing and retrieving creative patterns and inspirations from various sources.
-
-Planned automations (in progress):
-- Creatives inspiration and retrieval from Pinterest, stock image sites, and other visual sources
-- Google Ads & Meta Ads campaign performance analysis and intelligence
-- Automated creative generation from templates with dynamic content injection
-
-## 3. Tech Stack
-
-- **Python 3.12** — Core language
-- **FastAPI** — REST API framework for automation endpoints and control
-- **Playwright** — Browser automation for web scraping, visual testing, and content retrieval
-- **pytest** — Testing framework (unit and integration tests)
-
-## 4. Prerequisites & Requirements
-
-- **Python 3.12** or higher
-- **uv** — Python package manager and project runner
-- **Git** — For version control
-- Supported OS: Linux, macOS, Windows (WSL2)
-
-## 5. Installation & Setup
-
-### Clone the repository
 ```bash
-git clone <repo-url>
-cd marketing_automations
-```
-
-### Create a virtual environment
-```bash
-uv venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-### Install dependencies
-```bash
-uv sync
-```
-
-### Download the background removal model
-Used by **Remove background** when an image is uploaded. It runs on your machine: 224 MB to download once,
-and 5–10 GB of memory for a few seconds per image. Without it, everything else still works.
-```bash
-uv run python scripts/fetch_cleanup_model.py
-```
-To test it on this machine: `uv run pytest -m local_model` (free, not part of the normal test run).
-
-### Environment configuration
-Create a `.env` file in the project root:
-```
-ANTHROPIC_API_KEY=your_api_key_here
-```
-
-## 6. Running the App
-
-Start the FastAPI server:
-```bash
+git clone <repo-url> && cd marketing_automations
+uv sync                                    # Python 3.12 environment and dependencies
+uv run playwright install chromium         # browser used to render images
+echo "ANTHROPIC_API_KEY=sk-..." > .env     # optional: enables the AI features
 uv run uvicorn marketing_automations.api.app:get_app --factory
 ```
 
-The API will be available at `http://localhost:8000`. Pages:
-- `/` — generate images from a template and a brand
-- `/builder` — Template Builder
-- `/brands` — Brand Kits (colours from one client image, curated fonts, logo)
+Open <http://localhost:8000>. A starter brand (Pinespin) and template are loaded on first start.
 
-Brands and templates live in the git-ignored `data/` folder; use each page's **Export** to back them up.
-The starter brand (Pinespin) and template are imported from `src/marketing_automations/seeds/` on first start.
+## What it does
 
-To try colour extraction on your own images (local HTML report, no AI):
+The pages follow the order you work in:
+
+| Page | What you do there |
+|---|---|
+| **Brand Kits** `/brands` | Set up a client from one of their images. Colours are extracted without AI. Pick fonts from a curated list, or ask AI to suggest one. Add a logo. |
+| **References** `/references` | Keep a shared library of ad references you scouted, to start templates from. |
+| **Template Builder** `/builder` | Have Claude draft a template from a reference or a description, then adjust it with controls, AI chat, or by dragging elements. A stress test checks that long text still fits before you publish. Make a **brand copy** when one client needs its own version. |
+| **Generate** `/` | Write the copy and add a product photo. See a live preview and instant word-count checks, optionally get an AI critique and apply its suggestions, then generate the PNG. |
+| **Settings** `/settings` | Word limits for the Generate checks, and snap and nudge distances for dragging in the builder. |
+
+Every image upload offers **cleanup**: crop in the browser, then remove the background. That runs
+on the local model, or on the free outside nobg service if you choose it.
+
+## Design principles
+
+- **AI only while designing.** Claude drafts templates, suggests fonts and critiques copy. Generating
+  an image makes no AI call: it compiles the template, renders it in Chromium and checks the result,
+  so the same input always gives the same image.
+- **Templates are HTML/CSS under a contract.** The AI writes markup and CSS. The tool checks every AI
+  round against the contract (named slots, colour and font roles) and rejects a round that breaks it.
+- **Everything has history.** Templates, brands and creative drafts are revision trees with undo
+  and redo. Generate always uses a template's *published* revision, so editing never changes output
+  until you publish again.
+- **AI costs are visible.** Every AI call is priced from `prices.toml` and logged with its cost.
+
+## Architecture
+
+![System architecture](docs/diagrams/system-architecture.svg)
+
+The browser pages are plain HTML with Preact and htm, with no build step. They call one FastAPI app.
+`builder/` and `creatives/` both compile templates with `design/` and render with `rendering/`
+(Playwright), and neither depends on the other. Only the builder, the font suggestion and the critique
+go through `ai/`. Data is stored in SQLite, and files are kept in the git-ignored `data/` folder.
+
+More diagrams in [docs/diagrams/](docs/diagrams/):
+
+- [Generate a creative](docs/diagrams/generate-pipeline.svg): preview, critique, checks, render and failures
+- [Data model](docs/diagrams/data-model.svg): tables and how they link
+- [Template lifecycle](docs/diagrams/template-lifecycle.svg): draft, stress test, published, retired
+- [Creative draft lifecycle](docs/diagrams/creative-draft-lifecycle.svg): open, generated, archived, edit a copy
+
+## Tech stack
+
+- **Python 3.12**, **FastAPI**, **Pydantic**, **Jinja2**
+- **Playwright + Chromium**: renders templates to 1080 × 1350 PNGs and runs the stress test
+- **SQLite**: numbered SQL migrations in `storage/migrations/`
+- **Anthropic SDK**: Claude Opus or Sonnet per feature, set in `ai/config.py`
+- **Pillow**; **rembg + BiRefNet-lite** for background removal
+- **Preact + htm** and **Cropper.js** in the browser, vendored with no build step
+- **uv** for the environment, **pytest** for tests
+
+## Setup in detail
+
+**Requirements:** Python 3.12+, [uv](https://docs.astral.sh/uv/) and Git. Developed and measured on
+macOS (Apple Silicon). Other platforms should work but haven't been tested.
+
+1. **Install dependencies:** `uv sync`. You don't need to create or activate a virtual environment,
+   because `uv run` uses `.venv` automatically.
+2. **Install the browser:** `uv run playwright install chromium`. Rendering, previews and the stress
+   test all need it.
+3. **AI credentials (optional):** put `ANTHROPIC_API_KEY=...` in a `.env` file in the project root,
+   or sign in with `ant auth login`. Without credentials the AI features can't run, but controls,
+   previews, saving and generating still work.
+4. **Background removal model (optional):** `uv run python scripts/fetch_cleanup_model.py`. It is a
+   224 MB download, done once. It needs 5–10 GB of memory for a few seconds per image. Without it,
+   only the outside nobg option is available.
+
+Optional environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MA_MODEL_OPUS`, `MA_MODEL_SONNET` | `claude-opus-5-5`, `claude-sonnet-5-5` | Models used by the AI features |
+| `MA_EFFORT_CREATE`, `_SUGGEST`, `_EDIT`, `_CRITIQUE`, `_FONT_SUGGEST` | per feature | Effort level per AI feature |
+| `LOG_LEVEL` | `INFO` | Log verbosity |
+| `MARKETING_AUTOMATIONS_ROOT` | repo root | Where `data/` and `prices.toml` are looked up |
+| `MARKETING_AUTOMATIONS_MEDIA_ROOT` | `<root>/data` | Where uploaded and generated files go |
+
+## Data and backups
+
+Brands, templates, references, drafts and generated images are stored in `data/` (SQLite database and
+media files). This folder is git-ignored, so use **Export** on the Brand Kits and Template Builder
+pages to back them up. On first start, the starter brand and template are imported from
+`src/marketing_automations/seeds/`.
+
+## Useful scripts
+
 ```bash
-uv run python scripts/try_extraction.py path/to/images report.html
+uv run python scripts/try_extraction.py path/to/images report.html   # try colour extraction (HTML report, no AI)
+uv run python scripts/fetch_cleanup_model.py                         # download the background removal model
+uv run python scripts/fetch_fonts.py                                 # refresh the curated fonts (already committed)
 ```
 
-Access API documentation:
-- **Swagger UI**: `http://localhost:8000/docs`
-- **ReDoc**: `http://localhost:8000/redoc`
+API docs: <http://localhost:8000/docs> (Swagger) and <http://localhost:8000/redoc>.
 
-## 7. Running Tests
+## Tests
 
-### Run all tests
 ```bash
-pytest
+uv run pytest --ignore=tests/test_live_smoke.py   # normal run: no AI calls, no model, free
+uv run pytest -m local_model                      # real background removal model (free, needs the model file)
+uv run pytest -m live                             # real Anthropic API calls: costs money
 ```
 
-### Run with coverage
-```bash
-pytest --cov=src tests/
-```
+`live` and `local_model` tests are excluded by default (see `pyproject.toml`). Tests are in one
+flat `tests/` folder, and `tests/fakes.py` holds the fake AI backend and fake removers.
 
-### Run specific test file
-```bash
-pytest tests/test_specific.py -v
-```
-
-## 8. Project Structure
+## Project structure
 
 ```
 marketing_automations/
-├── src/                      # Main application code
-│   ├── main.py              # FastAPI app entry point
-│   ├── automations/         # Automation modules
-│   │   ├── templates/       # Template builder & brand kit
-│   │   ├── creatives/       # Creative generation & patterns
-│   │   └── ads_analysis/    # Ads performance analysis (future)
-│   ├── models/              # Data models & schemas
-│   ├── utils/               # Shared utilities
-│   └── config.py            # Configuration management
-├── tests/                    # Unit & integration tests
-│   ├── unit/                # Unit tests
-│   ├── integration/         # Integration tests
-│   └── conftest.py          # pytest fixtures & setup
-├── docs/                     # Documentation
-│   ├── adrs/                # Architecture decision records
-│   ├── specs/               # Requirement specifications
-│   └── diagrams/            # Architecture & flow diagrams
-├── pyproject.toml           # Project configuration & dependencies
-├── .env.example             # Environment variables template
-├── .gitignore               # Git ignore rules
-├── CLAUDE.md                # Project guidelines for Claude
-└── README.md                # This file
+├── src/marketing_automations/
+│   ├── api/           # FastAPI app factory and routers (builder, brands, creatives, references, images)
+│   ├── builder/       # Template Builder: AI rounds, stress test, publish, brand copies, import/export
+│   ├── creatives/     # Generate page: drafts, critique, apply suggestions, create_run
+│   ├── design/        # Template core: compiler, contract, fields, colours, fonts, fit.js
+│   ├── rendering/     # Playwright renderer and render checks (shared by builder and creatives)
+│   ├── brand/         # Brand kits: colour extraction, fonts, logo, revisions
+│   ├── cleanup/       # Background removal (local model, nobg service)
+│   ├── ai/            # Priced, validated, logged Anthropic calls; prompts; model config
+│   ├── costs/         # Price list and AI call log
+│   ├── storage/       # SQLite repositories and migrations
+│   ├── static/        # Browser pages (Preact + htm, vendored libraries)
+│   ├── seeds/         # Starter brand and template
+│   └── fonts/         # Curated OFL fonts and catalogue
+├── tests/             # Unit and integration tests (flat), fakes.py
+├── scripts/           # Model and font download, colour extraction report
+├── docs/
+│   ├── brainstormings/  # Product direction per cycle
+│   ├── specs/           # Requirement specs, one per task
+│   ├── adrs/            # Architecture decision records
+│   └── diagrams/        # Diagram SVGs and their archify sources
+├── prices.toml        # Per-model prices used to cost every AI call
+└── CLAUDE.md          # Project guidelines for Claude Code
 ```
 
-## 9. Architecture Overview
+## Design decisions
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     Client / User Interface                 │
-│           (HTTP Requests via Swagger/CLI/External)          │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-┌──────────────────────────▼──────────────────────────────────┐
-│                    FastAPI Backend                          │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │            API Endpoints & Routing                   │   │
-│  │  /templates, /creatives, /ads, /analysis, etc.       │   │
-│  └──────────────────────────────────────────────────────┘   │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-        ┌──────────────────┼──────────────────┐
-        │                  │                  │
-┌───────▼────────┐  ┌──────▼──────┐  ┌────────▼─────────┐
-│  Automation    │  │  Playwright │  │  Data Models &   │
-│  Modules       │  │  Browser    │  │  Validation      │
-│                │  │  Automation │  │                  │
-│ • Templates    │  │             │  │  • Pydantic      │
-│ • Creatives    │  │ • Scraping  │  │    Schemas       │
-│ • Ads Analysis │  │ • Testing   │  │  • Business      │
-│                │  │ • Visual    │  │    Logic         │
-└────────────────┘  │   Content   │  └──────────────────┘
-                    └─────────────┘
-                           │
-        ┌──────────────────┴──────────────────┐
-        │                                     │
-┌───────▼──────────┐             ┌────────────▼──────┐
-│  Local Storage   │             │  External APIs    │
-│                  │             │                   │
-│ • File System    │             │ • Pinterest       │
-│ • JSON/YAML      │             │ • Stock Sites     │
-│ • Cache          │             │ • Google Ads API  │
-│                  │             │ • Meta Ads API    │
-└──────────────────┘             └───────────────────┘
-```
+| ADR | Decision |
+|---|---|
+| [0001](docs/adrs/0001-creative-pattern-library-poc-architecture.md) | HTML/CSS templates rendered by Playwright, with text that shrinks to fit |
+| [0002](docs/adrs/0002-template-builder-architecture.md) | Template Builder: AI-written templates under a contract, revisions, cost tracking |
+| [0003](docs/adrs/0003-brand-kit-extraction-architecture.md) | Brand kits: colour extraction without AI, curated fonts, brand revisions |
+| [0004](docs/adrs/0004-undo-and-edit-history.md) | Undo and redo for templates, brand copies and creative drafts |
+| [0005](docs/adrs/0005-generate-page-preview-and-critique.md) | Generate page: live preview, instant checks, AI critique |
+| [0006](docs/adrs/0006-template-builder-drag-and-resize.md) | Drag to move and resize template elements |
+| [0007](docs/adrs/0007-reference-library.md) | Shared reference library |
+| [0008](docs/adrs/0008-brand-template-copies.md) | Brand-specific template copies |
+| [0009](docs/adrs/0009-split-engine-package.md) | Split `engine/` into `rendering/` and `creatives/` |
+| [0010](docs/adrs/0010-image-cleanup.md) | Image cleanup: crop in the browser, background removal on the backend |
 
-**Data Flow:**
-1. **User** sends automation request via API or CLI
-2. **FastAPI** routes request to appropriate automation module
-3. **Automation Module** processes request, may invoke Playwright for web tasks
-4. **Data** is validated via Pydantic models
-5. **Result** is stored locally or returned to user
-6. External APIs are queried for inspiration/performance data as needed
+The matching specs are in [docs/specs/](docs/specs/).
 
-## 10. Planning Workflow (Claude Code Skills)
+## How new work is planned
 
-New work goes through three commands, in this order. Run each one in a **fresh session** (or after `/clear`). The document each command writes is the handoff to the next, so nothing else needs to carry over. Switch model with `/model` before running each command.
+Each piece of work goes through three Claude Code commands, each in a fresh session. The document
+each one writes is the handoff to the next.
 
 ```
 /brainstorm  →  /spec <task>  →  /adr <spec>  →  build and test
  (what next?)    (what exactly?)   (how?)
 ```
 
-Repeat `/spec` and `/adr` once per task from the brainstorm. If tasks share a technical question, run `/adr` for it first, before their specs.
+| Command | Role | Writes | Suggested model |
+|---|---|---|---|
+| `/brainstorm` | Product manager: critiques ideas, compares directions, settles a task list | `docs/brainstormings/YYYY-MM-DD-<topic>.md` | Opus |
+| `/spec <task>` | Product manager for one task: users, main flow, edge cases, out of scope | `docs/specs/<name>.md` | Sonnet (Opus if ambiguous) |
+| `/adr <spec>` | Architect: 2–3 options per decision; **waits for your choice each time** | `docs/adrs/NNNN-<title>.md` | Opus |
 
-### `/brainstorm`: choose what to build next
-- **Recommended model:** Opus 5.5. This step relies on judgment more than any other (critiquing ideas, comparing directions), and the context stays small because it doesn't read code.
-- **What it does:** acts as a product manager. It asks clarifying questions, critiques your ideas, offers 2–3 directions, and helps you settle a task list. It saves everything to `docs/brainstormings/YYYY-MM-DD-<topic>.md`. The file records the discussion, the alternatives you rejected and why, the final tasks, and a short Carry-forward summary.
-- **Why:** to decide the direction in one focused sitting, without code or architecture details crowding the conversation. The next cycle reads only the Carry-forward summary, so cycles stay cheap.
-- **What to give it:** real-world input such as customer complaints, things that cost you time, and what you saw while using the tool. Paste it after the command or type it when asked.
+Then implement from the spec and ADR in a fresh session, and run the tests.
 
-### `/spec <task>`: define one task
-- **Recommended model:** Sonnet 5.5. The work is structured (ask questions, then write in an existing format). Switch to Opus if the task is ambiguous or touches several features.
-- **What it does:** acts as a product manager for a single task from the brainstorm. It asks questions about who uses the feature, the main flow, edge cases and what is out of scope. It writes `docs/specs/<name>.md` and links it in the brainstorm's task table. Technical unknowns are listed for the next step, not answered.
-- **Why:** to fix *what* is being built and how you'll know it works, before anyone decides *how*.
-- **What to give it:** a task name or number from the latest brainstorm, for example `/spec 2` or `/spec brand font overflow check`. Be ready to answer questions about users, frequency and edge cases.
-
-### `/adr <spec>`: decide how to build it
-- **Recommended model:** Opus 5.5. A wrong architecture decision is the most expensive mistake in this workflow, and good trade-off analysis needs to catch interactions with earlier ADRs.
-- **What it does:** acts as a software architect. It lists the decisions the spec needs, then offers 2–3 options for each with pros, cons, cost and a recommendation. **It waits for your choice each time.** It writes `docs/adrs/NNNN-<title>.md` only after you've decided everything. It uses the Explore agent to search the code, so file contents stay out of the conversation.
-- **Why:** so technical trade-offs are weighed separately from product thinking, and so you make every decision.
-- **What to give it:** the spec file, for example `/adr docs/specs/my-feature.md`. It also accepts a technical question that several tasks share (flagged "needs cross-cutting ADR" in the brainstorm).
-
-### Then build
-Implement from the spec and ADR in a fresh session, and run the tests as described in CLAUDE.md.
-
-### Good to know
-- All three commands run only when you type them, so they cost nothing in other sessions.
-- Rough context size: a brainstorm 30–60k tokens, a spec 10–25k, an ADR 25–60k.
-- If a command doesn't appear in the slash menu, restart the Claude Code session.
+- Give `/brainstorm` real input: client complaints, things that cost you time, what you noticed using
+  the tool. The next brainstorm reads only the previous one's **Carry-forward** section.
+- Run `/spec` and `/adr` once per task. If tasks share a technical question, run `/adr` on that
+  question first.
+- Switch models with `/model`. If a command is missing from the slash menu, restart the session.

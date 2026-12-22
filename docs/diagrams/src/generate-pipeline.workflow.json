@@ -1,0 +1,302 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Generate a creative",
+  "locale": "en",
+  "quality_profile": "showcase",
+  "output": "generate-pipeline.html"
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "lanes": [
+  {
+   "id": "page",
+   "label": "Generate page"
+  },
+  {
+   "id": "drafts",
+   "label": "Draft service  creatives/"
+  },
+  {
+   "id": "ai",
+   "label": "AI review (optional)"
+  },
+  {
+   "id": "engine",
+   "label": "Generation  creatives/generate + rendering/"
+  },
+  {
+   "id": "ex",
+   "label": "Failures",
+   "variant": "exception"
+  }
+ ],
+ "mainPath": [
+  "form",
+  "generate",
+  "checks",
+  "compose",
+  "render",
+  "validate",
+  "run"
+ ],
+ "nodes": [
+  {
+   "id": "form",
+   "lane": "page",
+   "type": "frontend",
+   "label": "Generate form",
+   "sublabel": "fields + checks",
+   "detail": "Word-count checks (hook, CTA, total) run in the browser and never block generation. Preview is an iframe of the compiled HTML. Typing is saved as a draft revision (source edit) on blur or after 1 s idle, which gives undo and redo. Review and Generate use the saved head revision."
+  },
+  {
+   "id": "preview",
+   "lane": "page",
+   "type": "backend",
+   "label": "Live preview",
+   "sublabel": "POST /preview",
+   "detail": "Compiles the published revision with unsaved values. Returns HTML for the sandboxed iframe."
+  },
+  {
+   "id": "review",
+   "lane": "ai",
+   "type": "backend",
+   "icon": "ai",
+   "label": "AI critique",
+   "sublabel": "image + values",
+   "detail": "Renders the head revision to PNG, shrinks it, and asks the model for a fixed rubric. Validated server-side with one automatic retry that feeds problems back. Logged to ai_calls and creative_reviews."
+  },
+  {
+   "id": "apply",
+   "lane": "ai",
+   "type": "backend",
+   "label": "Apply suggestions",
+   "sublabel": "one undo step",
+   "detail": "A suggestion is stale if the field changed since the review. Stale ones are rejected, the rest still apply."
+  },
+  {
+   "id": "generate",
+   "lane": "drafts",
+   "type": "backend",
+   "label": "Generate",
+   "sublabel": "POST /generate",
+   "detail": "Requires an open draft. Keeps only fields the template still shows, then calls create_run with exactly one variation."
+  },
+  {
+   "id": "checks",
+   "lane": "engine",
+   "type": "security",
+   "label": "Pre-render checks",
+   "sublabel": "template, values",
+   "detail": "creatives/generate.py. Template must exist, be active and have a published revision. A brand copy must match its brand. Values are validated against the manifest. A product image is required when the template wants one."
+  },
+  {
+   "id": "compose",
+   "lane": "engine",
+   "type": "backend",
+   "label": "creative_document",
+   "sublabel": "shared compile",
+   "detail": "creatives/compose.py. Preview, review and generate all call this. They differ only in asset_mode: data for preview, file for review and generate."
+  },
+  {
+   "id": "render",
+   "lane": "engine",
+   "type": "backend",
+   "label": "Playwright render",
+   "sublabel": "HTML to PNG",
+   "detail": "rendering/renderer.py, shared with the builder's stress test. The fit.js script in the page reports per-slot text fit, image loads and font status."
+  },
+  {
+   "id": "validate",
+   "lane": "engine",
+   "type": "security",
+   "label": "Validate render",
+   "sublabel": "size, fit, fonts",
+   "detail": "rendering/validation.py. Fails on wrong output size, text that does not fit at minimum font size, an image that failed to load, or a font that failed to load."
+  },
+  {
+   "id": "run",
+   "lane": "engine",
+   "type": "database",
+   "label": "Run saved",
+   "sublabel": "draft closed",
+   "detail": "RunRepository.save, then the draft is closed and each applied suggestion is recorded as kept, undone or edited."
+  },
+  {
+   "id": "rejected",
+   "lane": "ex",
+   "type": "security",
+   "label": "Request rejected",
+   "sublabel": "404 / 409 / 422",
+   "detail": "Not found or retired template, wrong brand, closed draft, invalid values or product image."
+  },
+  {
+   "id": "review_failed",
+   "lane": "ex",
+   "type": "security",
+   "label": "Review failed",
+   "sublabel": "502, no change",
+   "detail": "Both attempts returned an invalid answer. The call is stored with status failed."
+  },
+  {
+   "id": "stale",
+   "lane": "ex",
+   "type": "security",
+   "label": "Stale suggestion",
+   "sublabel": "409",
+   "detail": "The field text changed since the review, so the suggestion is not applied."
+  },
+  {
+   "id": "run_failed",
+   "lane": "ex",
+   "type": "security",
+   "label": "Variation failed",
+   "sublabel": "issues on run",
+   "detail": "A failed render is still saved with its issues, so the result panel can show why."
+  }
+ ],
+ "edges": [
+  {
+   "id": "e4",
+   "from": "generate",
+   "to": "checks",
+   "label": "head values",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e5",
+   "from": "checks",
+   "to": "compose",
+   "label": "all pass",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e6",
+   "from": "compose",
+   "to": "render",
+   "label": "file mode",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e7",
+   "from": "render",
+   "to": "validate",
+   "label": "PNG + fit report",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e8",
+   "from": "validate",
+   "to": "run",
+   "label": "no issues",
+   "variant": "emphasis"
+  },
+  {
+   "id": "p1",
+   "from": "form",
+   "to": "preview",
+   "label": "~150 ms",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "p2",
+   "from": "preview",
+   "to": "compose",
+   "label": "data mode",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "r1",
+   "from": "form",
+   "to": "review",
+   "label": "Review (optional)",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "r2",
+   "from": "review",
+   "to": "apply",
+   "label": "pick suggestions",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "x1",
+   "from": "checks",
+   "to": "rejected",
+   "label": "invalid",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "x2",
+   "from": "review",
+   "to": "review_failed",
+   "label": "invalid twice",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "x3",
+   "from": "apply",
+   "to": "stale",
+   "label": "field changed",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "x4",
+   "from": "validate",
+   "to": "run_failed",
+   "label": "issues found",
+   "variant": "security",
+   "role": "error"
+  },
+  {
+   "id": "x5",
+   "from": "run_failed",
+   "to": "run",
+   "label": "still saved",
+   "variant": "dashed",
+   "role": "branch"
+  },
+  {
+   "id": "e2",
+   "from": "form",
+   "to": "generate",
+   "label": "Generate clicked",
+   "variant": "emphasis"
+  },
+  {
+   "id": "r3",
+   "from": "apply",
+   "to": "generate",
+   "label": "new revision, then generate",
+   "variant": "dashed",
+   "role": "branch"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "One compile path",
+   "items": [
+    "Preview, review and generate all call creative_document",
+    "Only asset_mode differs: data for preview, file for the rest"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Only review uses AI",
+   "items": [
+    "Generate makes no AI call: it is a compile, a render and checks",
+    "A generated draft is closed: Edit a copy to change it"
+   ]
+  }
+ ]
+}
