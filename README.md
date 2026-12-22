@@ -113,6 +113,7 @@ pages to back them up. On first start, the starter brand and template are import
 uv run python scripts/try_extraction.py path/to/images report.html   # try colour extraction (HTML report, no AI)
 uv run python scripts/fetch_cleanup_model.py                         # download the background removal model
 uv run python scripts/fetch_fonts.py                                 # refresh the curated fonts (already committed)
+uv run python scripts/demo_video.py                                  # record a ~1 min demo video (fake AI; --real-ai costs money)
 ```
 
 API docs: <http://localhost:8000/docs> (Swagger) and <http://localhost:8000/redoc>.
