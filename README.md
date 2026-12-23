@@ -7,6 +7,10 @@ designing templates and checking copy.
 Built so far: brand kits, an AI-assisted template builder and creative generation with live preview and
 AI critique. Next: insights from Meta and Google Ads performance data.
 
+## Video
+[![Marketing Automations Demo](https://img.youtube.com/vi/Xf4UwP2Hz3w/0.jpg)](https://youtu.be/Xf4UwP2Hz3w "Marketing Automations")
+
+## Flow
 ![From a new client to a ready-to-post creative](docs/diagrams/owner-journey.svg)
 
 ## Quick start

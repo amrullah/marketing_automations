@@ -33,8 +33,8 @@ VIEWPORT = {"width": 1600, "height": 900}
 BRAND, TEMPLATE = "Acme Coffee", "Morning Roast"
 COPY = {"headline": "Fresh roast, every morning", "offer": "20% off your first bag", "cta": "Order now"}
 HEADING_FONT = "DM Serif Display"  # changed with the builder controls
-# PROMPT = "A warm, premium coffee ad: the bag centred on a soft background, a bold headline on top and a clear button."
-PROMPT = " A textured ivory plaster wall with soft natural window light, gentle shadow gradient, warm neutral palette, quiet luxury mood, vast clean space for typography, editorial interior photography, no text, no logos."
+PROMPT = "A warm, premium coffee ad: the bag centred on a soft background, a bold headline on top and a clear button."
+# PROMPT = " A textured ivory plaster wall with soft natural window light, gentle shadow gradient, warm neutral palette, quiet luxury mood, vast clean space for typography, editorial interior photography, no text, no logos."
 
 # The critique the fake AI returns (the real AI writes its own).
 FAKE_CRITIQUE = {"items": [
