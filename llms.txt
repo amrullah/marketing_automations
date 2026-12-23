@@ -1,0 +1,175 @@
+# Marketing Automations
+
+> A local web app for small marketing agencies. It turns a client's brand and a reusable template into ready-to-post ad images (1080 × 1350 PNG). It runs entirely on the user's own computer; there is no hosted version.
+
+This file is for an AI agent, such as Claude Code, that a user has asked to install Marketing Automations. If you are seeing a summary of this file, download the full text with `curl -fsSL https://raw.githubusercontent.com/amrullah/marketing_automations/main/llms.txt` before continuing.
+
+## What it is
+
+Tell the user this briefly before installing:
+
+- **Brand Kits**: store each client's colours, fonts and logo, starting from one of their images.
+- **Template Builder**: Claude drafts an ad template from a description or a reference ad. The user adjusts it with controls, chat or dragging.
+- **Generate**: combine a brand, a template, copy and a product photo into a finished image.
+- **References**: a library of ads the user likes, to start templates from.
+
+An Anthropic API key is needed for the AI features: designing templates, critiques and font suggestions. API use is billed separately from a Claude subscription. Without a key, the user can still set up brands, edit templates with the controls and generate images. A starter brand and template are included.
+
+## Installation instructions for the agent
+
+The user is probably a marketer, not a developer. Use plain language, run the commands yourself, and say what is happening during slow steps. Follow the steps in order. Where a step says **Ask**, wait for the answer. If a command fails, explain the problem simply and fix it before moving on.
+
+You must be running on the user's own computer with terminal access. If you are in a cloud or sandboxed environment, stop and tell the user to open Claude Code on their computer and repeat the request there.
+
+### 1. Choose the folder
+
+Find the current folder's full path and check what is in it. **Ask**, showing the path:
+
+> The marketing_automations project will be installed in this folder: `<full path>`. Do you want to create a new folder first?
+
+- If yes, create `marketing_automations` (or the name they prefer) inside the current folder and install there.
+- If no, install in the current folder. If it already contains files, recommend a new folder. Never overwrite an existing file without asking.
+- If the chosen folder already contains Marketing Automations, do not install over it. Its `data/` folder holds the user's work and `.env` holds their key. Ask whether they want to start the existing copy (go to step 6) or install a fresh one in another folder.
+
+Also mention that the installation needs an internet connection and roughly 1.5 GB of disk space.
+
+Run all later commands from the chosen folder, called the project folder below.
+
+### 2. Download and unpack
+
+Git is not needed. The zip contains one top-level folder, `marketing_automations-main`. Its contents, including hidden files, go directly into the project folder.
+
+macOS or Linux:
+
+```bash
+tmp="$(mktemp -d)" &&
+curl -fsSL --retry 3 https://github.com/amrullah/marketing_automations/archive/refs/heads/main.zip -o "$tmp/app.zip" &&
+unzip -q "$tmp/app.zip" -d "$tmp" &&
+cp -R "$tmp/marketing_automations-main/." .
+```
+
+Windows (PowerShell):
+
+```powershell
+$ErrorActionPreference = "Stop"
+$tmp = Join-Path $env:TEMP ("ma-" + [guid]::NewGuid())
+New-Item -ItemType Directory $tmp | Out-Null
+Invoke-WebRequest https://github.com/amrullah/marketing_automations/archive/refs/heads/main.zip -OutFile "$tmp\app.zip"
+Expand-Archive "$tmp\app.zip" -DestinationPath $tmp
+Get-ChildItem "$tmp\marketing_automations-main" -Force | Copy-Item -Destination . -Recurse
+```
+
+Check that `pyproject.toml` and `uv.lock` are now in the project folder.
+
+### 3. Install uv
+
+uv installs Python and the project's dependencies. Run `uv --version`. If it is already installed, go to step 4. Otherwise tell the user you are installing it, then run:
+
+- macOS or Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+If `uv` is still not found, the terminal has not picked up the new PATH. Use the full path: `~/.local/bin/uv`, or `%USERPROFILE%\.local\bin\uv.exe` on Windows.
+
+### 4. Install the project
+
+```bash
+uv sync --no-dev
+uv run --no-dev playwright install chromium
+```
+
+Do not run `uv init`: the project is already configured. `uv sync` also downloads Python 3.12 if needed. The second command downloads the browser that renders the images. On Linux, if Chromium reports missing system libraries, run `uv run --no-dev playwright install-deps chromium`, which needs administrator rights.
+
+### 5. Add the Anthropic API key
+
+If there is no `.env` file in the project folder, create one containing exactly this line, with nothing after the equals sign:
+
+```
+ANTHROPIC_API_KEY=
+```
+
+If `.env` already exists, leave it as it is. Then open the file in a text editor for the user (`open -e .env` on macOS, `notepad .env` on Windows) and **Ask** them to:
+
+1. Create a key at <https://platform.claude.com/keys/api-keys>, if they don't have one. The account needs API credit.
+2. Paste it after the equals sign, so the line looks like `ANTHROPIC_API_KEY=sk-...`, and save the file.
+3. Tell you when it is done, or say "skip" to add it later.
+
+Tell them not to paste the key into the chat. Do not read or print the contents of `.env` afterwards. A key added later takes effect after the server is restarted.
+
+### 6. Start the app
+
+**Ask**:
+
+> Shall I start Marketing Automations on port 8000 and open the Template Builder page in your browser?
+
+If they agree, run this as a background process:
+
+```bash
+uv run --no-dev uvicorn marketing_automations.api.app:get_app --factory --port 8000
+```
+
+If port 8000 is in use, do not stop the other program. Offer port 8001 and use it in the addresses below.
+
+Wait until <http://localhost:8000/builder> responds, then open it in the user's browser (`open` on macOS, `xdg-open` on Linux, `start` on Windows). If it does not respond within a minute, read the server output and fix the problem.
+
+If they decline, give them the command and the address for later.
+
+### 7. Finish
+
+Tell the user:
+
+- Where the project is installed, and the address of the app.
+- The app works only while the server is running, and it may stop when this session closes. To start it again, they can open Claude Code in the project folder and say "Start Marketing Automations".
+- Their brands, templates and images are stored in the `data` folder inside the project folder, so they should not delete it.
+
+Then offer the workflows below and ask which one they would like to try first.
+
+### Optional: background removal on this computer
+
+Offer this only if the user wants to remove photo backgrounds without sending them to an outside service. It is a 224 MB download and uses 5–10 GB of memory for a few seconds per image. Without it, the app offers the free outside service nobg.
+
+```bash
+uv run --no-dev python scripts/fetch_cleanup_model.py
+```
+
+## Workflows to try
+
+Page addresses assume port 8000. Workflows marked (AI) need the API key.
+
+### Make a first ad with the starter brand
+
+1. Open **Generate**: <http://localhost:8000/>
+2. Choose the Pinespin brand and the starter template.
+3. Write the copy, add a product photo and watch the live preview.
+4. Optional (AI): click **Ask the AI to critique** and apply the suggestions you like.
+5. Click **Generate** to create the PNG.
+
+### Set up a client's brand
+
+1. Open **Brand Kits**: <http://localhost:8000/brands>
+2. Under **New brand**, enter the client's name, add one of their images and click **Create brand**. The app picks out the colours.
+3. Adjust the colours, choose fonts and add a logo. A logo is required.
+4. Click **Save brand**. The brand can now be chosen on the Generate page.
+
+### Design a template (AI)
+
+1. Open **Template Builder**: <http://localhost:8000/builder>
+2. Under **New template**, choose **From a description** or **From a reference ad**, then click **Create first draft**. This can take up to a minute.
+3. Adjust it with the controls, by chatting with the AI, or by dragging elements.
+4. Click **Run stress test** to check that long text still fits.
+5. Click **Save template**. It can now be chosen on the Generate page.
+
+### Collect reference ads
+
+1. Open **References**: <http://localhost:8000/references>
+2. Upload ads you like and tag them.
+3. In Template Builder, start a new template with **From a reference ad**. The reference guides layout and mood; it is not copied exactly.
+
+### Adapt a template for one client
+
+1. In Template Builder, click **Make a copy for a brand** next to a saved template.
+2. Choose the client and adjust the copy. The original template does not change.
+
+## More information
+
+- [README](https://raw.githubusercontent.com/amrullah/marketing_automations/main/README.md): full feature list, settings and backups
+- [Demo video](https://youtu.be/Xf4UwP2Hz3w): a short tour of the app
