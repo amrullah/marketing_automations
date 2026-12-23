@@ -15,6 +15,14 @@ AI critique. Next: insights from Meta and Google Ads performance data.
 
 ## Quick start
 
+**With Claude Code (no terminal knowledge needed):** open Claude Code on your computer and say:
+
+```text
+Install Marketing Automations for me by reading https://raw.githubusercontent.com/amrullah/marketing_automations/main/llms.txt
+```
+
+**By hand:**
+
 ```bash
 git clone <repo-url> && cd marketing_automations
 uv sync                                    # Python 3.12 environment and dependencies
