@@ -25,6 +25,17 @@ Numbered decisions with rationale. For each:
 - Note what was **Rejected** and why (optional but helpful)
 - Include trade-offs or accepted risks
 
+### Interface changes
+What the decisions add, change or remove, in three parts. A part with no change gets one line
+(e.g. "No schema changes.") and no diagram. ADRs up to 0010 predate this section; leave them as is.
+- **Endpoints:** table of new, changed and removed routes with purpose, request → response, and
+  the decision number
+- **Data schema:** archify ERD of the changed tables and their direct neighbours
+- **Package interactions:** archify architecture diagram of new, changed and removed links between
+  packages
+
+Diagrams live in `docs/adrs/diagrams/` (sources in `src/`), named `NNNN-schema` and `NNNN-packages`.
+
 ### Consequences
 Expected outcomes of these decisions:
 - **Positive:** benefits, what works well

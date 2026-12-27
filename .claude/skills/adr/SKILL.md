@@ -57,14 +57,64 @@ option lists as plain text.
    stop-and-wait point.**
 3. If an answer changes the product requirements, say so and update the spec (as earlier ADRs did:
    "product decisions settled while drafting this ADR").
-4. **Write the ADR** only after all decision points are decided:
+4. **Review the interface changes** once all decision points are decided, before writing the ADR.
+   Prepare the three parts described in "Interface changes" below and show them together: the
+   endpoints table in chat, and each diagram as a link to its SVG with a one-line summary of what
+   changes. Then ask one question: approve, or revise. Repeat until approved. If a revision
+   changes a decision, reopen that decision point with the user first.
+5. **Write the ADR** only after the interface changes are approved:
    - Path: `docs/adrs/NNNN-<kebab-case-title>.md`, with NNNN being the next number.
    - Follow `.claude/rules/adr-writing.md` and the template: Status `Proposed`, today's date, Related spec,
      Builds on.
    - Every decision gets **Why** and **Rejected** (the options the user turned down, and why).
      Take the rejected reasons from the option descriptions you gave.
+   - Add the approved `Interface changes` section after `Decisions`, with the SVGs embedded.
    - Add `Consequences` (Positive / Negative / Deferred) and, if useful, `Open points to settle
      during build`.
-5. Add the ADR link to the spec's header line (`Architecture: [ADR NNNN](...)`).
+6. Add the ADR link to the spec's header line (`Architecture: [ADR NNNN](...)`).
+
+## Interface changes
+Compare the decisions with the code as it is today (ask the `Explore` agent for the current
+routes, tables and package imports involved). Cover all three parts. A part with no change gets
+one line, e.g. "No schema changes.", and no diagram.
+
+1. **Endpoints**: a table of every route that is added, changed or removed.
+
+   | Endpoint | Change | Purpose | Request → Response | Decision |
+   |---|---|---|---|---|
+   | `POST /api/images/remove-background` | New | Remove an image's background | multipart `image`, `method` → PNG | #3 |
+
+   For a changed or removed route, say in Purpose what happens to its current callers.
+2. **Data schema**: an archify `erd` diagram when a table, column, key or index changes. If existing
+   data needs migrating, say how in one line under the diagram.
+3. **Package interactions**: an archify `architecture` diagram when a package under
+   `src/marketing_automations/` is added or removed, or when one package starts, stops or changes
+   how it calls another. Components are packages (add an external service only if a changed link
+   reaches it). Label each changed connection with what is called.
+
+### Drawing the diagrams
+Use the `archify` skill, with these rules:
+- Show only the change plus its direct neighbours, never the whole system. Reuse names from
+  `docs/diagrams/src/`, but check them against the code, since those diagrams can be out of date.
+- Draw before and after in one diagram. Set `change` to `added`, `modified` or `removed` on what
+  changes, and `unchanged` on the neighbours. A retyped column also gets `previousType`.
+  Every `fk` column needs `references`, e.g. `"brands.id"`.
+- This is planned work: do not pass `--repo-root` or cite code that does not exist yet.
+- Source: `docs/adrs/diagrams/src/NNNN-schema.erd.json` and
+  `docs/adrs/diagrams/src/NNNN-packages.architecture.json`. SVG: `docs/adrs/diagrams/NNNN-schema.svg`
+  and `docs/adrs/diagrams/NNNN-packages.svg`. HTML stays in the git-ignored `.archify/` folder.
+- Build and export from the repo root (`export-svg` does not overwrite, so delete an old SVG of
+  the same diagram first):
+
+  ```bash
+  A=~/.claude/skills/archify/bin
+  node $A/archify.mjs finalize erd docs/adrs/diagrams/src/NNNN-schema.erd.json .archify/NNNN-schema/NNNN-schema.html --quality standard
+  node $A/export-svg.mjs .archify/NNNN-schema/NNNN-schema.html docs/adrs/diagrams/NNNN-schema.svg auto
+  ```
+
+  For packages, use type `architecture` and `--quality showcase`. `meta.quality_profile` in the
+  source must match `--quality`.
+- If a diagram still fails after archify's repair steps, tell the user and show that part as a
+  table instead. Do not drop it silently.
 
 When done, tell the user the next step: implement from the spec and ADR, in a fresh session.

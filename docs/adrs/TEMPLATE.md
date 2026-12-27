@@ -13,6 +13,21 @@
 
 
 
+## Interface changes
+
+### Endpoints
+
+| Endpoint | Change | Purpose | Request → Response | Decision |
+|---|---|---|---|---|
+
+### Data schema
+
+![Schema changes](diagrams/NNNN-schema.svg)
+
+### Package interactions
+
+![Package interaction changes](diagrams/NNNN-packages.svg)
+
 ## Consequences
 
 - **Positive:**
