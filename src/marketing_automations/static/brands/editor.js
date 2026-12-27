@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
-import { get, post, request, money, when } from "../builder/api.js";
+import { get, post, request, costText, when } from "../builder/api.js";
 import { cleanUp, takeFiles, LOGO_LIMIT } from "../common/cleanup.js";
 import { pending } from "./state.js";
 import { ReferenceImage } from "./image.js";
@@ -102,7 +102,7 @@ export function BrandEditor({ bid, meta }) {
   const [notice, setNotice] = useState("");
 
   const apply = (s) => {
-    setSt(s); setCost(s.brand.cost_micro_usd);
+    setSt(s); setCost(costText(s.brand));
     const f = formFrom(s.brand, s.current);
     setForm(f); setSaved(JSON.stringify(f)); setExtraction(s.current?.extraction || null); setRoleSrc({});
     return f;
@@ -170,7 +170,7 @@ export function BrandEditor({ bid, meta }) {
   });
   const suggest = () => run("suggest", async () => {
     const out = await post(`/api/brands/${bid}/suggest-fonts`, { reference_uri: form.reference_uri, crop: form.font_crop });
-    setSuggestions(out.suggestions); setLastCost(out.round_cost_micro_usd); setCost(out.total_cost_micro_usd);
+    setSuggestions(out.suggestions); setLastCost(costText(out, "round_cost")); setCost(costText(out, "total_cost"));
   });
   const save = () => run("save", async () => {
     const out = await post(`/api/brands/${bid}/save`, {
@@ -200,7 +200,7 @@ export function BrandEditor({ bid, meta }) {
         ${b.status === "retired" ? html`<button class="secondary" onClick=${() => act("unretire")}>Restore brand</button>`
           : html`<button class="secondary" onClick=${() => act("retire")}>Retire</button>`}
       </div>
-      <div class="cost" title="Calculated from prices.toml">AI cost for this brand: <strong>${money(cost)}</strong>${lastCost != null && html` · last suggestion ${money(lastCost)}`}</div>
+      <div class="cost" title="Calculated from your approved prices on the Models and prices screen">AI cost for this brand: <strong>${cost}</strong>${lastCost != null && html` · last suggestion ${lastCost}`}</div>
     </header>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     ${notice && html`<p class="busy">${notice}</p>`}

@@ -1,0 +1,305 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "ADR 0011: provider, model and price tables",
+  "locale": "en",
+  "output": "0011-schema.html",
+  "quality_profile": "standard"
+ },
+ "layout": {
+  "mode": "grid"
+ },
+ "entities": [
+  {
+   "id": "ai_providers",
+   "label": "ai_providers",
+   "tag": "catalogue",
+   "row": 0,
+   "col": 0,
+   "change": "added",
+   "detail": "id is the provider's name in the price lists. Holds the name of the key variable, never the key.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "label",
+     "type": "TEXT"
+    },
+    {
+     "name": "api_format",
+     "type": "TEXT"
+    },
+    {
+     "name": "base_url",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "api_key_env",
+     "type": "TEXT"
+    },
+    {
+     "name": "enabled",
+     "type": "INTEGER"
+    },
+    {
+     "name": "baseline_at",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "ai_models",
+   "label": "ai_models",
+   "tag": "catalogue",
+   "row": 0,
+   "col": 1,
+   "change": "added",
+   "detail": "id is the name sent to the API. Models are switched off, never deleted.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "provider_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "ai_providers.id"
+    },
+    {
+     "name": "label",
+     "type": "TEXT"
+    },
+    {
+     "name": "image_input",
+     "type": "INTEGER"
+    },
+    {
+     "name": "strict_output",
+     "type": "INTEGER"
+    },
+    {
+     "name": "effort_levels",
+     "type": "TEXT (JSON)"
+    },
+    {
+     "name": "max_output_tokens",
+     "type": "INTEGER"
+    },
+    {
+     "name": "fallback_model_id",
+     "type": "TEXT NULL",
+     "key": "fk",
+     "references": "ai_models.id"
+    },
+    {
+     "name": "accepted_names",
+     "type": "TEXT (JSON)"
+    },
+    {
+     "name": "enabled",
+     "type": "INTEGER"
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "model_prices",
+   "label": "model_prices",
+   "tag": "catalogue",
+   "row": 1,
+   "col": 1,
+   "change": "added",
+   "detail": "Append-only. The newest row per model is the current price.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "model_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "ai_models.id"
+    },
+    {
+     "name": "input",
+     "type": "REAL"
+    },
+    {
+     "name": "output",
+     "type": "REAL"
+    },
+    {
+     "name": "cache_write_5m",
+     "type": "REAL"
+    },
+    {
+     "name": "cache_write_1h",
+     "type": "REAL"
+    },
+    {
+     "name": "cache_read",
+     "type": "REAL"
+    },
+    {
+     "name": "peak_rate",
+     "type": "INTEGER"
+    },
+    {
+     "name": "source",
+     "type": "TEXT"
+    },
+    {
+     "name": "source_url",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "approved_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "ai_calls",
+   "label": "ai_calls",
+   "tag": "costs",
+   "row": 0,
+   "col": 2,
+   "change": "modified",
+   "detail": "requested_model has no declared foreign key. Other columns are unchanged and not shown.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "INTEGER",
+     "key": "pk"
+    },
+    {
+     "name": "requested_model",
+     "type": "TEXT"
+    },
+    {
+     "name": "serving_models",
+     "type": "TEXT (JSON)"
+    },
+    {
+     "name": "prices",
+     "type": "TEXT (JSON)"
+    },
+    {
+     "name": "cost_micro_usd",
+     "type": "INTEGER"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "cost_estimated",
+     "type": "INTEGER",
+     "change": "added"
+    },
+    {
+     "name": "cost_up_to",
+     "type": "INTEGER",
+     "change": "added"
+    }
+   ]
+  },
+  {
+   "id": "app_settings",
+   "label": "app_settings",
+   "tag": "settings",
+   "row": 1,
+   "col": 2,
+   "change": "unchanged",
+   "detail": "New keys: ai_features (model and effort per feature) and price_check (last successful check). No column changes.",
+   "attributes": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "value_json",
+     "type": "TEXT"
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "listed_models",
+   "label": "listed_models",
+   "tag": "catalogue",
+   "row": 1,
+   "col": 0,
+   "change": "added",
+   "detail": "Text models found in both price lists. state is seen, suggested or dismissed.",
+   "attributes": [
+    {
+     "name": "provider_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "ai_providers.id"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "state",
+     "type": "TEXT"
+    },
+    {
+     "name": "first_seen_at",
+     "type": "TEXT"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "model_provider",
+   "from": "ai_models",
+   "to": "ai_providers",
+   "label": "offered by",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  },
+  {
+   "id": "price_model",
+   "from": "model_prices",
+   "to": "ai_models",
+   "label": "price of",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  },
+  {
+   "id": "listed_provider",
+   "from": "listed_models",
+   "to": "ai_providers",
+   "label": "listed for",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  }
+ ]
+}

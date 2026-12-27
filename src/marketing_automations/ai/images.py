@@ -1,5 +1,6 @@
 """Image intake for AI calls (ADR 0002 #9): verify, size-limit, shrink to a 1024 px long edge."""
 
+import base64
 import io
 
 from PIL import Image, UnidentifiedImageError
@@ -83,3 +84,8 @@ def save_library_reference(settings: Settings, reference_id: str, data: bytes) -
     settings.media_path(uris[1]).write_bytes(shrink(data))
     settings.media_path(uris[2]).write_bytes(thumbnail(data))
     return uris
+
+
+def image_block(png: bytes) -> dict:
+    """A provider-neutral image for an AI message. Each adapter converts it (ADR 0011 #5)."""
+    return {"type": "image", "media_type": "image/png", "data": base64.standard_b64encode(png).decode()}

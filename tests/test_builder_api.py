@@ -173,7 +173,7 @@ def test_missing_price_returns_409_without_calling_ai(settings, tmp_path):
     backend = FakeBackend(good_answer())
     c = TestClient(create_app(s2, backend=backend))
     r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
-    assert r.status_code == 409 and "prices.toml" in r.json()["detail"] and backend.requests == []
+    assert r.status_code == 409 and "Models and prices" in r.json()["detail"] and backend.requests == []
 
 
 def test_save_anyway_when_text_overflows(settings):

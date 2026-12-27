@@ -1,5 +1,5 @@
 import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
-import { get, post, request, money } from "../builder/api.js";
+import { get, post, request, costText } from "../builder/api.js";
 import { pending } from "./state.js";
 
 function NewBrand({ open }) {
@@ -52,7 +52,7 @@ export function BrandList({ open }) {
         ${brands.map((b) => { const [label, tone] = STATUS[b.status]; return html`<tr class=${b.status === "retired" ? "dim" : ""}>
           <td><a href=${`#/b/${b.id}`}>${b.name}</a> <small class="hint">${b.id}</small></td>
           <td><span class=${`pill ${tone}`}>${label}</span></td>
-          <td class="num">${money(b.cost_micro_usd)}</td>
+          <td class="num">${costText(b)}</td>
           <td class="actions">
             <a href=${`#/b/${b.id}`}>${b.status === "draft" ? "Finish" : "Edit"}</a>
             ${b.current_revision_id && html`<a href=${`/api/brands/${b.id}/export`}>Export</a>`}

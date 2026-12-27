@@ -27,4 +27,6 @@ export const post = (u, b) => request("POST", u, b ?? {});
 export const put = (u, b) => request("PUT", u, b);
 
 export const money = (micro) => `$${(micro / 1e6).toFixed(4)}`;
+// A cost with its labels (ADR 0011): `key` is "cost" for cost_micro_usd, "round_cost" for round_cost_micro_usd, ...
+export const costText = (o, key = "cost") => `${o[`${key}_up_to`] ? "up to " : ""}${money(o[`${key}_micro_usd`])}${o[`${key}_estimated`] ? " (estimated)" : ""}`;
 export const when = (iso) => new Date(iso).toLocaleString();

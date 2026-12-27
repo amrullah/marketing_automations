@@ -7,9 +7,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from ..ai.backend import AIBackend, AnthropicBackend
+from ..ai.backend import AIBackend
+from ..ai.features import FeatureSettings
+from ..ai.providers import ProviderBackends
+from ..catalogue.price_lists import PriceLists, PublicPriceLists
+from ..catalogue.service import Catalogue
 from ..costs.calls import CallLog
-from ..costs.pricing import PriceList
 from ..builder.service import BuilderService
 from ..creatives.service import CreativeService
 from ..storage.app_settings import AppSettingsRepository
@@ -17,7 +20,9 @@ from ..storage.creatives import CreativeRepository
 from ..cleanup.local import LocalRemover
 from ..cleanup.nobg import NobgRemover
 from ..cleanup.removers import BackgroundRemover
+from .ai_features import build_ai_features_router
 from .brands import build_brand_router
+from .catalogue import build_catalogue_router
 from .images import build_images_router
 from .references import build_references_router
 from .creatives import build_creatives_router
@@ -72,21 +77,8 @@ def _to_out(run: RunRecord, settings: Settings) -> RunOut:
     )
 
 
-def _default_backend() -> AIBackend | None:
-    """The real AI backend, or None when no credentials exist (controls, previews and saving still work)."""
-    try:
-        backend = AnthropicBackend()
-    except Exception:
-        return None
-    client = backend.client
-    has_profile = (Path.home() / ".config" / "anthropic").is_dir()  # `ant auth login` credentials
-    if not (client.api_key or client.auth_token or has_profile):
-        return None
-    return backend
-
-
 def create_app(settings: Settings | None = None, backend: AIBackend | None = None, use_default_backend: bool = True,
-               removers: list[BackgroundRemover] | None = None) -> FastAPI:
+               removers: list[BackgroundRemover] | None = None, price_lists: PriceLists | None = None) -> FastAPI:
     settings = settings or Settings.default()
     settings.runs_dir.mkdir(parents=True, exist_ok=True)
     db = Database(settings.db_path)
@@ -97,23 +89,31 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     brand_repo = BrandRepository(db)
     ensure_brand_seeds(brand_repo, settings)
     calls = CallLog(db)
+    app_settings = AppSettingsRepository(db)
+    catalogue = Catalogue(db, price_lists or PublicPriceLists())
+    catalogue.seed(settings.prices_path)
+    features = FeatureSettings(catalogue, app_settings)
+    catalogue.used_by = features.used_by
     if backend is None and use_default_backend:
-        backend = _default_backend()
-    prices = PriceList.load(settings.prices_path) if settings.prices_path.is_file() else PriceList({})
-    builder = BuilderService(settings, templates, calls, prices, backend, brands=brand_repo)
-    brand_svc = BrandService(settings, brand_repo, templates, calls, prices, backend)
+        backend = ProviderBackends(catalogue)
+    builder = BuilderService(settings, templates, calls, catalogue, backend, features, brands=brand_repo)
+    brand_svc = BrandService(settings, brand_repo, templates, calls, catalogue, backend, features)
 
     app = FastAPI(title="Creative Generator")
     app.state.settings, app.state.db, app.state.templates = settings, db, templates
     app.state.builder, app.state.brands = builder, brand_repo
+    app.include_router(build_catalogue_router(catalogue))
+    app.include_router(build_ai_features_router(features))
     app.include_router(build_router(settings, templates, calls, builder, brand_repo, reference_repo))
     app.include_router(build_references_router(settings, reference_repo))
     app.include_router(build_images_router([LocalRemover(), NobgRemover()] if removers is None else removers))
     creative_repo = CreativeRepository(db)
-    creative_svc = CreativeService(settings, creative_repo, repo, templates, brand_repo, calls, prices, backend)
-    app.include_router(build_creatives_router(creative_svc, creative_repo, AppSettingsRepository(db),
+    creative_svc = CreativeService(settings, creative_repo, repo, templates, brand_repo, calls, catalogue, backend,
+                                   features)
+    app.state.brand_service, app.state.creatives = brand_svc, creative_svc
+    app.include_router(build_creatives_router(creative_svc, creative_repo, app_settings,
                                               lambda run: _to_out(run, settings)))
-    app.include_router(build_brand_router(settings, brand_repo, templates, calls, brand_svc, backend is not None))
+    app.include_router(build_brand_router(settings, brand_repo, templates, calls, brand_svc))
 
     @app.get("/api/templates", response_model=list[TemplateOut])
     def list_templates(brand_id: str | None = None) -> list[TemplateOut]:
@@ -213,6 +213,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     def settings_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "settings.html")
 
+    @app.get("/models", include_in_schema=False)
+    def models_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "models.html")
+
     @app.get("/brands", include_in_schema=False)
     def brands_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "brands.html")
@@ -225,7 +229,7 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
 
 
 def get_app() -> FastAPI:
-    """uvicorn factory entry point. Reads secrets such as ANTHROPIC_API_KEY from <project>/.env."""
+    """uvicorn factory entry point. Reads the provider keys from <project>/.env."""
     load_dotenv(Settings.default().root / ".env")  # real environment variables win over the file
     setup_logging()  # after .env, so LOG_LEVEL can live there
     return create_app()

@@ -1,5 +1,4 @@
 import { html, useState } from "../vendor/htm-preact-standalone.module.js";
-import { money } from "../builder/api.js";
 
 const CATS = [["serif", "Serif"], ["sans", "Sans-serif"], ["script", "Script"], ["display", "Display"]];
 const ROLE = { heading: "Heading font", body: "Body text font" };
@@ -32,9 +31,9 @@ export function FontPanel({ meta, fonts, setFont, sample, canSuggest, hasTextAre
       : "Add a reference image to get font suggestions."}</span>
       <button type="button" class="secondary" disabled=${busy || !canSuggest || !meta.ai_configured} onClick=${onSuggest}
         title="Uses AI; costs about 1-2 cents">${busy === "suggest" ? "Looking at the lettering…" : "Suggest a font"}</button></div>
-    ${!meta.ai_configured && html`<p class="hint">The AI isn't set up (no ANTHROPIC_API_KEY), so suggestions are off. Picking fonts works.</p>`}
+    ${!meta.ai_configured && html`<p class="hint">The AI isn't set up (no key for the chosen model's provider, see <a href="/models">Models and prices</a>), so suggestions are off. Picking fonts works.</p>`}
     ${suggestions && html`<div class="suggestions">
-      <p class="hint">${suggestions.notes}${lastCost != null ? ` · cost ${money(lastCost)}` : ""}</p>
+      <p class="hint">${suggestions.notes}${lastCost != null ? ` · cost ${lastCost}` : ""}</p>
       ${meta.font_roles.map((r) => html`<div><strong>${ROLE[r]}</strong>${(suggestions[r] || []).map((s) => html`<div class="sugg">
         <b style=${face(s.font_id)}>${sample}</b>
         <button type="button" class=${fonts[r] === s.font_id ? "secondary" : ""} disabled=${fonts[r] === s.font_id}

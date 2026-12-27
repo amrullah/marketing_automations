@@ -51,6 +51,7 @@ class Settings:
 
     @property
     def prices_path(self) -> Path:
+        """Seed prices, read only while the price table is empty (ADR 0011 #2)."""
         return self.root / "prices.toml"
 
     def media_path(self, uri: str) -> Path:

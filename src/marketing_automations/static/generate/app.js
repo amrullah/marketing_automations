@@ -1,5 +1,5 @@
 import { html, render, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
-import { get, post, put, request, money, when } from "../builder/api.js";
+import { get, post, put, request, costText, when } from "../builder/api.js";
 import { Frame } from "../common/preview.js";
 import { cleanUp, takeFiles, PHOTO_BACKGROUNDS } from "../common/cleanup.js";
 import { instantChecks, isChromium } from "./checks.js";
@@ -232,7 +232,7 @@ function App() {
             <button data-testid="critique-button" disabled=${!!busy} onClick=${critique}>${busy === "review" ? "Reviewing…" : "Ask the AI to critique"}</button></div>
           <p class="hint">An informed opinion, not evidence of performance. Each review costs money.</p>
           ${review && html`<div>
-            <p class="cost" data-testid="critique-cost">This review: ${money(review.cost_micro_usd)} · all reviews of this draft: ${money(creative.review_costs_micro_usd)}</p>
+            <p class="cost" data-testid="critique-cost">This review: ${costText(review)} · all reviews of this draft: ${costText(creative, "review_costs")}</p>
             ${review.items.map((i) => html`<div class="verdict" data-testid="verdict">
               <p><span class=${`pill ${i.verdict === "fine" ? "green" : "amber"}`}>${i.verdict === "fine" ? "Fine" : "Needs work"}</span> <strong>${{ hook: "Hook", cta: "Call to action", visual_style: "Visual style", text_amount: "Amount of text", pushiness: "Too pushy?" }[i.key]}</strong></p>
               <p>${i.why}</p>

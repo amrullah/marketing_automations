@@ -18,7 +18,7 @@ from ..brand.svg import UnsafeSvg
 from ..design import fonts
 from ..design.colors import CORE_ROLES, DERIVED_ROLES
 from ..costs.calls import CallLog
-from ..costs.pricing import MissingPrice
+from ..costs.pricing import MissingPrice, cost_fields
 from ..rendering.renderer import RenderError
 from ..settings import Settings
 from ..brand.brand_io import BrandImportError, export_brand, import_brand
@@ -77,7 +77,6 @@ def _read(upload: UploadFile, limit: int, what: str) -> bytes:
 
 def build_brand_router(
     settings: Settings, brands: BrandRepository, templates: TemplateRepository, calls: CallLog, svc: BrandService,
-    ai_configured: bool,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/brands")
 
@@ -106,7 +105,7 @@ def build_brand_router(
     url = settings.media_url
 
     def _brand(b: Brand) -> dict:
-        return {**asdict(b), "cost_micro_usd": calls.total_for_brand(b.id)}
+        return {**asdict(b), **cost_fields("cost", calls.total_for_brand(b.id))}
 
     def _rev(rev: BrandRevision) -> dict:
         ex = rev.extraction or {}
@@ -145,7 +144,7 @@ def build_brand_router(
     def meta() -> dict:
         tpls = [{"id": t.id, "name": t.name} for t in templates.list(status="active") if t.published_revision_id]
         return {
-            "ai_configured": ai_configured, "core_roles": list(CORE_ROLES), "derived_roles": list(DERIVED_ROLES),
+            "ai_configured": svc.ai.configured("brand_font_suggest"), "core_roles": list(CORE_ROLES), "derived_roles": list(DERIVED_ROLES),
             "font_roles": list(FONT_ROLES), "fonts": [asdict(f) for f in fonts.catalog().values()],
             "templates": tpls,
         }
@@ -200,7 +199,8 @@ def build_brand_router(
     def suggest_fonts(bid: str, body: ExtractIn) -> dict:
         def run():
             out, cost = svc.suggest_fonts(bid, body.reference_uri, body.crop)
-            return {"suggestions": out, "round_cost_micro_usd": cost, "total_cost_micro_usd": calls.total_for_brand(bid)}
+            return {"suggestions": out, **cost_fields("round_cost", cost),
+                    **cost_fields("total_cost", calls.total_for_brand(bid))}
         return guarded(run)
 
     @r.post("/{bid}/save")

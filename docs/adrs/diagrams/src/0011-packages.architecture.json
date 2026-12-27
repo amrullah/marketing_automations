@@ -1,0 +1,168 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "ADR 0011: package interaction changes",
+  "locale": "en",
+  "output": "0011-packages.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "api",
+   "sublabel": "Routes + wiring",
+   "change": "unchanged"
+  },
+  {
+   "id": "features",
+   "type": "backend",
+   "label": "builder, brand, creatives",
+   "sublabel": "The AI features",
+   "change": "unchanged"
+  },
+  {
+   "id": "ai",
+   "type": "backend",
+   "label": "ai",
+   "sublabel": "PricedAI + format adapters",
+   "change": "modified"
+  },
+  {
+   "id": "catalogue",
+   "type": "backend",
+   "label": "catalogue",
+   "sublabel": "Providers, models, prices",
+   "change": "added"
+  },
+  {
+   "id": "costs",
+   "type": "backend",
+   "label": "costs",
+   "sublabel": "Cost maths + CallLog",
+   "change": "modified"
+  },
+  {
+   "id": "storage",
+   "type": "database",
+   "label": "storage",
+   "sublabel": "SQLite",
+   "change": "modified"
+  },
+  {
+   "id": "anthropic",
+   "type": "external",
+   "label": "Anthropic API",
+   "sublabel": "Anthropic format",
+   "change": "unchanged"
+  },
+  {
+   "id": "openai",
+   "type": "external",
+   "label": "OpenAI and DeepSeek",
+   "sublabel": "OpenAI format",
+   "change": "added"
+  },
+  {
+   "id": "lists",
+   "type": "external",
+   "label": "Price lists",
+   "sublabel": "LiteLLM, models.dev",
+   "change": "added"
+  }
+ ],
+ "connections": [
+  {
+   "id": "api_catalogue",
+   "from": "api",
+   "to": "catalogue",
+   "label": "Edit, check, approve",
+   "change": "added"
+  },
+  {
+   "id": "features_ai",
+   "from": "features",
+   "to": "ai",
+   "label": "PricedAI.call",
+   "change": "modified",
+   "variant": "emphasis",
+   "detail": "Callers send provider-neutral image blocks. The feature's saved model and effort are used."
+  },
+  {
+   "id": "features_costs",
+   "from": "features",
+   "to": "costs",
+   "label": "CallLog, no PriceList",
+   "change": "modified"
+  },
+  {
+   "id": "ai_catalogue",
+   "from": "ai",
+   "to": "catalogue",
+   "label": "Model + price",
+   "change": "added",
+   "variant": "emphasis"
+  },
+  {
+   "id": "ai_costs",
+   "from": "ai",
+   "to": "costs",
+   "label": "Log each call",
+   "change": "unchanged"
+  },
+  {
+   "id": "ai_anthropic",
+   "from": "ai",
+   "to": "anthropic",
+   "label": "Claude request",
+   "change": "unchanged"
+  },
+  {
+   "id": "ai_openai",
+   "from": "ai",
+   "to": "openai",
+   "label": "Chat Completions",
+   "change": "added",
+   "detail": "Built and live-tested in task 1. Features cannot choose these models until task 2."
+  },
+  {
+   "id": "catalogue_costs",
+   "from": "catalogue",
+   "to": "costs",
+   "label": "ModelPrice",
+   "change": "added"
+  },
+  {
+   "id": "catalogue_storage",
+   "from": "catalogue",
+   "to": "storage",
+   "label": "Catalogue tables",
+   "change": "added"
+  },
+  {
+   "id": "costs_storage",
+   "from": "costs",
+   "to": "storage",
+   "label": "ai_calls",
+   "change": "unchanged"
+  },
+  {
+   "id": "catalogue_lists",
+   "from": "catalogue",
+   "to": "lists",
+   "label": "Fetch on check",
+   "change": "added"
+  },
+  {
+   "id": "ai_storage",
+   "from": "ai",
+   "to": "storage",
+   "label": "ai_features setting",
+   "change": "added"
+  }
+ ]
+}

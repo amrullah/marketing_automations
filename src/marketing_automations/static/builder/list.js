@@ -1,5 +1,5 @@
 import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
-import { get, post, request, money, ApiError } from "./api.js";
+import { get, post, request, costText, ApiError } from "./api.js";
 import { ReferencePicker } from "../references/picker.js";
 import { MakeCopy, BaseNote } from "./copy.js";
 
@@ -50,7 +50,7 @@ function NewTemplate({ meta, templates, onCreated }) {
         ${templates.map((t) => html`<option value=${t.id}>${t.name}</option>`)}
       </select></label>`}
     <label>Name (optional)<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
-    ${method !== "existing" && !meta.ai_configured && html`<p class="error">The AI isn't set up (no ANTHROPIC_API_KEY), so new designs can't be created. Copying works.</p>`}
+    ${method !== "existing" && !meta.ai_configured && html`<p class="error">The AI isn't set up (no key for the chosen model's provider, see <a href="/models">Models and prices</a>), so new designs can't be created. Copying works.</p>`}
     <button disabled=${busy}>${busy ? "Designing… this can take up to a minute" : method === "existing" ? "Copy" : "Create first draft"}</button>
     ${error && html`<p class="error" role="alert">${error}</p>`}
   </form>`;
@@ -60,14 +60,14 @@ function Costs() {
   const [c, setC] = useState(null);
   useEffect(() => { get("/api/builder/costs").then(setC).catch(() => {}); }, []);
   if (!c || (!c.per_month.length && !c.per_template.length && !(c.per_brand || []).length)) return null;
-  const rows = (list) => list.map((t) => html`<tr><td>${t.name}</td><td>${t.calls} calls</td><td class="num">${money(t.cost_micro_usd)}</td></tr>`);
+  const rows = (list) => list.map((t) => html`<tr><td>${t.name}</td><td>${t.calls} calls</td><td class="num">${costText(t)}</td></tr>`);
   return html`<section class="panel"><h2>AI cost</h2>
     <div class="two">
-      <div><h3>By month</h3><table>${c.per_month.map((m) => html`<tr><td>${m.month}</td><td>${m.calls} calls</td><td class="num">${money(m.cost_micro_usd)}</td></tr>`)}</table></div>
+      <div><h3>By month</h3><table>${c.per_month.map((m) => html`<tr><td>${m.month}</td><td>${m.calls} calls</td><td class="num">${costText(m)}</td></tr>`)}</table></div>
       <div><h3>By template</h3><table>${rows(c.per_template)}</table>
         ${(c.per_brand || []).length > 0 && html`<h3>By brand</h3><table>${rows(c.per_brand)}</table>`}</div>
     </div>
-    <p class="hint">Calculated from prices.toml, never estimated by the AI. Abandoned sessions are included.</p></section>`;
+    <p class="hint">Calculated from your approved prices on the <a href="/models">Models and prices</a> screen, never by the AI. Abandoned sessions are included.</p></section>`;
 }
 
 export function List({ meta, open }) {
@@ -98,7 +98,7 @@ export function List({ meta, open }) {
   const row = (t) => { const [label, tone] = badge(t); const copy = t.kind === "copy"; return html`<tr class=${t.status === "retired" ? "dim" : ""} data-testid=${copy ? "copy-row" : "template-row"}>
           <td><a href=${`#/t/${t.id}`}>${t.name}</a>${copy && html` <span class="hint">of ${t.base_name}</span> <${BaseNote} t=${t} onDismiss=${() => dismiss(t)} />`}</td>
           <td><span class=${`pill ${tone}`}>${label}</span></td>
-          <td class="num">${money(t.cost_micro_usd)}</td>
+          <td class="num">${costText(t)}</td>
           <td class="actions">
             <a href=${`#/t/${t.id}`}>Edit</a>
             ${copy ? html`<button class="link" onClick=${() => promote(t)}>Promote</button>`

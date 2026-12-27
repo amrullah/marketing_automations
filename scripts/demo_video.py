@@ -345,18 +345,17 @@ def make_assets(folder: Path, given: Path | None) -> dict[str, Path]:
 def serve(settings, real_ai: bool) -> str:
     import uvicorn
 
-    from marketing_automations.api.app import _default_backend, create_app
+    from marketing_automations.api.app import create_app
     from marketing_automations.cleanup.local import model_file
 
     if real_ai:
         from dotenv import load_dotenv
 
         load_dotenv(REPO_ROOT / ".env")
-        backend = _default_backend()
-        if backend is None:
-            sys.exit("No AI credentials found. Put ANTHROPIC_API_KEY in .env or run `ant auth login`.")
         # The real background removal model when it is installed; otherwise the simple white-to-transparent one.
-        app = create_app(settings, backend=backend, removers=None if model_file() else _fake_removers())
+        app = create_app(settings, removers=None if model_file() else _fake_removers())
+        if not app.state.builder.ai_configured():
+            sys.exit("No AI credentials found. Put ANTHROPIC_API_KEY in .env or run `ant auth login`.")
     else:
         from tests.fakes import FakeBackend, good_answer
 

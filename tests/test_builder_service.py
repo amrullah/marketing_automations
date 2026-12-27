@@ -63,7 +63,7 @@ def test_create_from_reference_stores_and_shrinks_image(env):
     img_blocks = [b for b in backend.requests[0].messages[-1]["content"] if b["type"] == "image"]
     assert len(img_blocks) == 1
     import base64
-    sent = Image.open(io.BytesIO(base64.b64decode(img_blocks[0]["source"]["data"])))
+    sent = Image.open(io.BytesIO(base64.b64decode(img_blocks[0]["data"])))
     assert max(sent.size) <= 1024
     assert settings.media_path(out.template.reference_image_uri).is_file()
 

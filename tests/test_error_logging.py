@@ -28,7 +28,7 @@ def _auth_error():
 
 
 def test_credentials_are_masked():
-    assert describe_credentials(SimpleNamespace(api_key=SECRET, auth_token=None)) == f"api_key=sk-ant-api...(len {len(SECRET)})"
+    assert describe_credentials(SimpleNamespace(api_key=SECRET, auth_token=None)) == f"api_key=sk-...(len {len(SECRET)})"
     assert "none" in describe_credentials(SimpleNamespace(api_key=None, auth_token=None))
 
 
@@ -41,7 +41,7 @@ def test_ai_401_logs_traceback_and_context_but_never_the_secret(settings, caplog
     text = "\n".join(rec.getMessage() for rec in caplog.records)
     # one-line context from the backend: what was called, with what, and the API's own diagnosis
     assert "status=401" in text and "AuthenticationError" in text and "model=claude-opus-5-5" in text
-    assert "fallback=claude-opus-4-8" in text and "effort=high" in text and "credentials=api_key=sk-ant-api...(len" in text
+    assert "fallback=claude-opus-4-8" in text and "effort=high" in text and "credentials=api_key=sk-...(len" in text
     # domain context from the service
     assert "feature=template_create" in text
     # full traceback, including the original exception chain, logged at the HTTP boundary

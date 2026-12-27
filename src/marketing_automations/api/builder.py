@@ -18,7 +18,7 @@ from ..design.fields import CATALOG, STYLES
 from ..design.models import LOGO_CORNERS, POSITION_PRESETS
 from ..builder.service import BuilderError, BuilderService, RoundRejected, StressFailed
 from ..costs.calls import CallLog
-from ..costs.pricing import MissingPrice
+from ..costs.pricing import MissingPrice, cost_fields
 from ..rendering.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
@@ -62,8 +62,7 @@ _NO_NOTES = {"kind": "base", "brand_name": None, "base_name": None, "base_change
 def _tpl(t: Template, cost: int = 0, notes: dict | None = None) -> dict:
     d = {**asdict(t), **(notes or _NO_NOTES)}
     d["has_unpublished_changes"] = t.has_unpublished_changes
-    d["cost_micro_usd"] = cost
-    return d
+    return {**d, **cost_fields("cost", cost)}
 
 
 def build_router(
@@ -127,8 +126,8 @@ def build_router(
 
     def _outcome(o) -> dict:
         return {"template": tp(o.template, o.total_cost_micro_usd), "revision": _rev(o.revision),
-                "notes": o.notes, "round_cost_micro_usd": o.round_cost_micro_usd,
-                "total_cost_micro_usd": o.total_cost_micro_usd}
+                "notes": o.notes, **cost_fields("round_cost", o.round_cost_micro_usd),
+                **cost_fields("total_cost", o.total_cost_micro_usd)}
 
     def _state(tid: str) -> dict:
         t, head = templates.get(tid), templates.head(tid)
@@ -147,7 +146,7 @@ def build_router(
     @r.get("/meta")
     def meta() -> dict:
         return {
-            "ai_configured": svc.backend is not None,
+            "ai_configured": svc.ai_configured(),
             "styles": [{"id": k, "label": v["label"], "fields": v["fields"]} for k, v in STYLES.items()],
             "palettes": list(PRESET_PALETTES),
             "fonts": [asdict(f) for f in fonts.catalog().values()],
@@ -223,8 +222,8 @@ def build_router(
     def suggest(tid: str) -> dict:
         def run():
             items, cost = svc.suggest(tid)
-            return {"suggestions": items, "round_cost_micro_usd": cost,
-                    "total_cost_micro_usd": calls.total_for_template(tid)}
+            return {"suggestions": items, **cost_fields("round_cost", cost),
+                    **cost_fields("total_cost", calls.total_for_template(tid))}
         return guarded(run)
 
     class Accept(BaseModel):

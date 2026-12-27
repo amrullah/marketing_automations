@@ -4,7 +4,6 @@ Colour extraction never uses AI. The only AI call is the optional "Suggest a fon
 the brand (draft or active), so abandoned sessions keep their cost.
 """
 
-import base64
 import io
 
 from pydantic import ValidationError
@@ -12,7 +11,7 @@ from pydantic import ValidationError
 from ..ai import prompts
 from ..ai.backend import AIBackend
 from ..ai.config import AIConfig
-from ..ai.images import check_image
+from ..ai.images import check_image, image_block
 from ..ai.priced import AINotConfigured, PricedAI
 from ..design import fonts as font_catalog
 from ..design.colors import DERIVED_ROLES, resolve
@@ -20,7 +19,7 @@ from ..design.compiler import CompileInput, compile_document, curated
 from ..design.models import Manifest, TemplateSettings
 from ..design.samples import sample_product, sample_values
 from ..costs.calls import CallLog
-from ..costs.pricing import PriceList
+from ..costs.pricing import PriceSource
 from ..settings import Settings
 from ..storage.brands import Brand, BrandRepository, BrandRevision
 from ..storage.templates import TemplateNotFound, TemplateRepository
@@ -77,7 +76,7 @@ def resolve_colors(colors: dict) -> dict:
 class BrandService:
     def __init__(
         self, settings: Settings, brands: BrandRepository, templates: TemplateRepository, calls: CallLog,
-        prices: PriceList, backend: AIBackend | None, config: AIConfig | None = None,
+        prices: PriceSource, backend: AIBackend | None, config: AIConfig | None = None,
     ) -> None:
         self.settings, self.brands, self.templates, self.calls = settings, brands, templates, calls
         self.ai = PricedAI(calls, prices, backend, config or AIConfig())
@@ -142,8 +141,7 @@ class BrandService:
         im = crop_image(open_oriented(thumb.read_bytes()), parse_crop(text_crop))
         buf = io.BytesIO()
         im.convert("RGB").save(buf, "PNG")
-        image = {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                             "data": base64.standard_b64encode(buf.getvalue()).decode()}}
+        image = image_block(buf.getvalue())
         catalogue = font_catalog.catalog()
         captured: dict = {}
 

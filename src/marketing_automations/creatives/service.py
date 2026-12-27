@@ -1,18 +1,17 @@
 """Draft creatives on the Generate page: save, preview, review, apply and generate (ADR 0005)."""
 
-import base64
 import hashlib
 import json
 from pathlib import Path
 
 from ..ai.config import AIConfig
-from ..ai.images import shrink
+from ..ai.images import image_block, shrink
 from ..ai.priced import AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
 from ..design.models import CANVAS_SIZE, Manifest, TemplateSettings
 from ..design.samples import sample_product
 from ..costs.calls import CallLog
-from ..costs.pricing import PriceList
+from ..costs.pricing import PriceSource, cost_fields
 from ..rendering.renderer import Renderer
 from ..settings import Settings
 from ..storage.brands import BrandRepository
@@ -45,10 +44,12 @@ class ReviewNotConfigured(Exception):
 class CreativeService:
     def __init__(
         self, settings: Settings, repo: CreativeRepository, runs: RunRepository, templates: TemplateRepository,
-        brands: BrandRepository, calls: CallLog, prices: PriceList, backend,
+        brands: BrandRepository, calls: CallLog, prices: PriceSource, backend,
+        config: AIConfig | None = None,
     ) -> None:
         self.settings, self.repo, self.runs, self.templates = settings, repo, runs, templates
         self.brands, self.calls, self.prices, self.backend = brands, calls, prices, backend
+        self.config = config or AIConfig()
 
     # ---- drafts
     def start(self, brand_id: str, template_id: str, values: dict[str, str], product_image_uri: str | None = None) -> Creative:
@@ -114,15 +115,13 @@ class CreativeService:
                  for f in fields.values()]
         base_text = (f"Brand: {brand.name}\nTemplate style: {self.templates.get(creative.template_id).style}\n"
                      f"Text fields:\n{json.dumps(facts, indent=1)}")
-        ai = PricedAI(self.calls, self.prices, self.backend, AIConfig())
+        ai = PricedAI(self.calls, self.prices, self.backend, self.config)
         total, problems = 0, []
         for attempt in (1, 2):
             text = base_text if not problems else (
                 base_text + "\n\nYour previous answer had these problems. Fix ALL of them and answer again:\n- "
                 + "\n- ".join(problems))
-            content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                                    "data": base64.standard_b64encode(image).decode()}},
-                       {"type": "text", "text": text}]
+            content = [image_block(image), {"type": "text", "text": text}]
             try:
                 data, problems, cost = ai.call(
                     "creative_critique", [{"role": "user", "content": content}], prompts.SCHEMA,
@@ -134,15 +133,17 @@ class CreativeService:
             if not problems:
                 break
         if problems:
-            self.repo.add_review(creative_id, head.id, ai.last_call_id, "failed", {"problems": problems, "cost_micro_usd": total})
+            self.repo.add_review(creative_id, head.id, ai.last_call_id, "failed", {"problems": problems, **cost_fields("cost", total)})
             raise ReviewFailed(problems)
-        result = {"items": number_suggestions(data, head.values), "cost_micro_usd": total}
+        result = {"items": number_suggestions(data, head.values), **cost_fields("cost", total)}
         return self._review_view(self.repo.add_review(creative_id, head.id, ai.last_call_id, "ok", result))
 
     @staticmethod
     def _review_view(review) -> dict:
         return {"id": review.id, "creative_id": review.creative_id, "revision_id": review.creative_revision_id,
                 "items": review.result["items"], "cost_micro_usd": review.result["cost_micro_usd"],
+                "cost_up_to": review.result.get("cost_up_to", False),  # reviews before ADR 0011 have no labels
+                "cost_estimated": review.result.get("cost_estimated", False),
                 "created_at": review.created_at}
 
     # ---- applying suggestions
@@ -216,7 +217,7 @@ class CreativeService:
             "head": {"id": head.id, "values": head.values, "product_image_uri": head.product_image_uri,
                      "product_image_url": self.settings.media_url(head.product_image_uri) if head.product_image_uri else None},
             "mismatch": mismatch, "review": None if review is None else self._review_view(review),
-            "review_costs_micro_usd": self.calls.total_for_creative(creative_id),
+            **cost_fields("review_costs", self.calls.total_for_creative(creative_id)),
             "can_undo": c.status == "open" and self.repo.can_undo(creative_id),
             "can_redo": c.status == "open" and self.repo.can_redo(creative_id),
         }

@@ -200,14 +200,15 @@ def test_font_suggestion_is_costed_against_a_draft_and_never_applied(settings):
     assert "playfair-display" in req.system and "inter" in req.system
     assert req.schema["properties"]["heading"]["items"]["properties"]["font_id"]["enum"][0] == "abril-fatface"
     img = next(b for b in req.messages[0]["content"] if b["type"] == "image")
-    with Image.open(io.BytesIO(base64.b64decode(img["source"]["data"]))) as sent:
+    with Image.open(io.BytesIO(base64.b64decode(img["data"]))) as sent:
         assert sent.size == (1024, 269)  # the 1024 px copy (1024 x 768), cropped to the text area
 
     st = c.get(f"/api/brands/{bid}").json()
     assert st["brand"]["status"] == "draft" and st["current"] is None  # nothing applied
     assert [x["feature"] for x in st["calls"]] == ["brand_font_suggest"]
     per_brand = c.get("/api/builder/costs").json()["per_brand"]
-    assert per_brand == [{"brand_id": bid, "calls": 1, "cost_micro_usd": 7000, "name": "Acme Coffee"}]
+    assert per_brand == [{"brand_id": bid, "calls": 1, "cost_micro_usd": 7000, "cost_up_to": False, "cost_estimated": False,
+                          "name": "Acme Coffee"}]
 
 
 def test_invalid_font_id_gets_one_retry_and_both_calls_are_costed(settings):
@@ -252,7 +253,7 @@ def test_suggestion_needs_ai_and_prices(settings, tmp_path):
     c2 = TestClient(create_app(Settings(root=tmp_path, data_dir=tmp_path / "d"), backend=backend))  # no prices.toml
     out = new_brand(c2)
     r = _suggest(c2, out["brand"]["id"], out["reference"])
-    assert r.status_code == 409 and "prices.toml" in r.json()["detail"] and backend.requests == []
+    assert r.status_code == 409 and "Models and prices" in r.json()["detail"] and backend.requests == []
 
 
 def test_suggestion_only_uses_this_brands_image(settings):

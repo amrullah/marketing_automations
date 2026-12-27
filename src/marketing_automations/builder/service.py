@@ -1,10 +1,9 @@
 """Template Builder orchestration (ADR 0002 #1, #2, #7, #8, #9, #10).
 
-AI is used only here, at design time. Every AI call is priced from the owner's price list, logged,
+AI is used only here, at design time. Every AI call is priced at the owner's approved prices, logged,
 and its output is validated against the contract before it can become a revision.
 """
 
-import base64
 import copy
 import json
 import logging
@@ -16,11 +15,11 @@ from pydantic import ValidationError
 from ..ai import prompts
 from ..ai.backend import AIBackend
 from ..ai.config import AIConfig
-from ..ai.images import check_image, save_reference, shrink
+from ..ai.images import check_image, image_block, save_reference, shrink
 from ..ai.priced import AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
 from ..costs.calls import CallLog
-from ..costs.pricing import PriceList
+from ..costs.pricing import Cost, PriceSource
 from ..rendering.renderer import Renderer
 from ..settings import Settings
 from ..storage.brands import BrandRepository
@@ -68,8 +67,8 @@ class RoundOutcome:
     template: Template
     revision: Revision
     notes: str
-    round_cost_micro_usd: int
-    total_cost_micro_usd: int
+    round_cost_micro_usd: Cost
+    total_cost_micro_usd: Cost
 
 
 # ---------------------------------------------------------------- pure helpers
@@ -164,13 +163,16 @@ def check_candidate(
 
 class BuilderService:
     def __init__(
-        self, settings: Settings, templates: TemplateRepository, calls: CallLog, prices: PriceList,
+        self, settings: Settings, templates: TemplateRepository, calls: CallLog, prices: PriceSource,
         backend: AIBackend | None, config: AIConfig | None = None, brands: BrandRepository | None = None,
     ) -> None:
         self.settings, self.templates, self.calls, self.prices = settings, templates, calls, prices
         self.backend, self.config, self.brands = backend, config or AIConfig(), brands
 
     # ---- AI plumbing
+    def ai_configured(self) -> bool:
+        return PricedAI(self.calls, self.prices, self.backend, self.config).configured("template_create")
+
     def _call(self, feature: str, template_id: str | None, revision_id: str | None, messages: list[dict],
               schema: dict, validate) -> tuple[dict | None, list[str], int]:
         """One priced, logged AI call. Returns (data, problems, cost_micro_usd)."""
@@ -203,11 +205,7 @@ class BuilderService:
         total, violations = 0, None
         hist = [m for m in history[-self.config.history_messages:] if m.get("role") in ("user", "assistant")]
         for attempt in (1, 2):
-            content: list[dict] = [
-                {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                             "data": base64.standard_b64encode(img).decode()}}
-                for img in images
-            ]
+            content: list[dict] = [image_block(img) for img in images]
             content.append({"type": "text", "text": prompts.round_request_text(
                 style=style, request=request, current=current_view, violations=violations)})
             data, problems, cost = self._call(feature, template_id, revision_id, hist + [{"role": "user", "content": content}],
@@ -283,14 +281,15 @@ class BuilderService:
         image = shrink(png.read_bytes())
         current = {"html": head.html, "css": head.css, "settings": head.settings, "fields": head.manifest["fields"]}
         content = [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                         "data": base64.standard_b64encode(image).decode()}},
+            image_block(image),
             {"type": "text", "text": f"Template style: {tpl.style}.\nCurrent template:\n{json.dumps(current, indent=1)}\n\n"
                                      + prompts.SUGGEST_INSTRUCTION},
         ]
-        data, _, cost = self._call("template_suggest", template_id, head.id, [{"role": "user", "content": content}],
+        data, problems, cost = self._call("template_suggest", template_id, head.id, [{"role": "user", "content": content}],
                                    prompts.SUGGEST_SCHEMA, lambda d: [] if isinstance(d.get("suggestions"), list)
                                    else ["suggestions must be a list"])
+        if problems:
+            raise RoundRejected("The AI's suggestions couldn't be used. Nothing was changed. Try again.", problems)
         return data["suggestions"], cost
 
     def accept_suggestion(self, template_id: str, change_request: str) -> RoundOutcome:

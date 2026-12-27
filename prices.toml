@@ -1,6 +1,6 @@
-# Owner-maintained price list: USD per million tokens, per model.
-# When a provider changes prices, edit the values and bump effective_from.
-# An AI call is refused if its model (or its configured fallback model) has no entry here (ADR 0002 #10).
+# Starting prices: USD per million tokens, per model.
+# Read ONLY on first start, while the database has no prices. After that, editing this file has NO effect:
+# check, approve or type prices on the Models and prices screen (Settings -> Models and prices, ADR 0011 #2).
 #
 # input/output/cache_read for opus-5-5 and sonnet-5-5 come from the published price table (2026-11).
 # cache_write_5m = 1.25 x input and cache_write_1h = 2 x input (the documented ratios).

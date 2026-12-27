@@ -1,4 +1,7 @@
-"""Which model and effort each feature uses. Configurable; never hard-coded at call sites (ADR 0002 #9)."""
+"""Which model and effort each feature uses until the owner first saves them on Settings (ADR 0011 #7).
+
+Never hard-coded at call sites (ADR 0002 #9). `ai.features` puts the saved choices on top of these.
+"""
 
 import os
 from dataclasses import dataclass, field
@@ -7,8 +10,14 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class FeatureModel:
     model: str
-    effort: str
-    fallback: str  # refusal fallback model; must also be in prices.toml
+    effort: str | None  # None: the model has no effort setting
+    fallback: str | None  # refusal fallback model; must also have a price
+    # What the model can do. The defaults fit Claude, for callers that work without the catalogue.
+    provider_id: str = "anthropic"
+    image_input: bool = True
+    strict_output: bool = True
+    max_output_tokens: int | None = None
+    accepted_names: tuple[str, ...] = ()
 
 
 def _env(name: str, default: str) -> str:
@@ -17,7 +26,7 @@ def _env(name: str, default: str) -> str:
 
 def _default_features() -> dict[str, FeatureModel]:
     opus, sonnet = _env("MA_MODEL_OPUS", "claude-opus-5-5"), _env("MA_MODEL_SONNET", "claude-sonnet-5-5")
-    opus_fb, sonnet_fb = _env("MA_FALLBACK_OPUS", "claude-opus-4-8"), _env("MA_FALLBACK_SONNET", "claude-sonnet-5")
+    opus_fb, sonnet_fb = "claude-opus-4-8", "claude-sonnet-5"  # in the app, the catalogue's fallback applies instead
     return {
         "template_create": FeatureModel(opus, _env("MA_EFFORT_CREATE", "high"), opus_fb),
         "template_suggest": FeatureModel(opus, _env("MA_EFFORT_SUGGEST", "medium"), opus_fb),

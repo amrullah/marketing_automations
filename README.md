@@ -58,7 +58,8 @@ on the local model, or on the free outside nobg service if you choose it.
 - **Everything has history.** Templates, brands and creative drafts are revision trees with undo
   and redo. Generate always uses a template's *published* revision, so editing never changes output
   until you publish again.
-- **AI costs are visible.** Every AI call is priced from `prices.toml` and logged with its cost.
+- **AI costs are visible.** Every AI call is priced from the prices you approved and logged with its
+  cost. **Check prices** on the Models and prices screen finds changes in two public price lists.
 
 ## Architecture
 
@@ -81,7 +82,9 @@ More diagrams in [docs/diagrams/](docs/diagrams/):
 - **Python 3.12**, **FastAPI**, **Pydantic**, **Jinja2**
 - **Playwright + Chromium**: renders templates to 1080 × 1350 PNGs and runs the stress test
 - **SQLite**: numbered SQL migrations in `storage/migrations/`
-- **Anthropic SDK**: Claude Opus or Sonnet per feature, set in `ai/config.py`
+- **Anthropic SDK**: Claude models, chosen per feature on the Settings page
+- **OpenAI SDK**: the connection for OpenAI and DeepSeek models. They can be added and priced, but the AI
+  features cannot use them yet
 - **Pillow**; **rembg + BiRefNet-lite** for background removal
 - **Preact + htm** and **Cropper.js** in the browser, vendored with no build step
 - **uv** for the environment, **pytest** for tests
@@ -97,7 +100,8 @@ macOS (Apple Silicon). Other platforms should work but haven't been tested.
    test all need it.
 3. **AI credentials (optional):** put `ANTHROPIC_API_KEY=...` in a `.env` file in the project root,
    or sign in with `ant auth login`. Without credentials the AI features can't run, but controls,
-   previews, saving and generating still work.
+   previews, saving and generating still work. Keys for other providers (`DEEPSEEK_API_KEY`,
+   `OPENAI_API_KEY`) go in the same file. Restart the app after adding one.
 4. **Background removal model (optional):** `uv run python scripts/fetch_cleanup_model.py`. It is a
    224 MB download, done once. It needs 5–10 GB of memory for a few seconds per image. Without it,
    only the outside nobg option is available.
@@ -106,17 +110,17 @@ Optional environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MA_MODEL_OPUS`, `MA_MODEL_SONNET` | `claude-opus-5-5`, `claude-sonnet-5-5` | Models used by the AI features |
-| `MA_EFFORT_CREATE`, `_SUGGEST`, `_EDIT`, `_CRITIQUE`, `_FONT_SUGGEST` | per feature | Effort level per AI feature |
+| `MA_MODEL_OPUS`, `MA_MODEL_SONNET` | `claude-opus-5-5`, `claude-sonnet-5-5` | Models used by the AI features until you first save them on the Settings page |
+| `MA_EFFORT_CREATE`, `_SUGGEST`, `_EDIT`, `_CRITIQUE`, `_FONT_SUGGEST` | per feature | Effort level per AI feature, until you first save them on the Settings page |
 | `LOG_LEVEL` | `INFO` | Log verbosity |
-| `MARKETING_AUTOMATIONS_ROOT` | repo root | Where `data/` and `prices.toml` are looked up |
+| `MARKETING_AUTOMATIONS_ROOT` | repo root | Where `data/` and `prices.toml` (starting prices) are looked up |
 | `MARKETING_AUTOMATIONS_MEDIA_ROOT` | `<root>/data` | Where uploaded and generated files go |
 
 ## Data and backups
 
-Brands, templates, references, drafts and generated images are stored in `data/` (SQLite database and
-media files). This folder is git-ignored, so use **Export** on the Brand Kits and Template Builder
-pages to back them up. On first start, the starter brand and template are imported from
+Brands, templates, references, drafts, generated images, added models and approved prices are stored in
+`data/` (SQLite database and media files). This folder is git-ignored, so use **Export** on the Brand Kits and Template Builder
+pages to back up brands and templates. Models and prices have no export: copy `data/runs.db`. On first start, the starter brand and template are imported from
 `src/marketing_automations/seeds/`.
 
 ## Useful scripts
@@ -135,7 +139,7 @@ API docs: <http://localhost:8000/docs> (Swagger) and <http://localhost:8000/redo
 ```bash
 uv run pytest --ignore=tests/test_live_smoke.py   # normal run: no AI calls, no model, free
 uv run pytest -m local_model                      # real background removal model (free, needs the model file)
-uv run pytest -m live                             # real Anthropic API calls: costs money
+uv run pytest -m live                             # real AI provider calls: costs money
 ```
 
 `live` and `local_model` tests are excluded by default (see `pyproject.toml`). Tests are in one
@@ -153,8 +157,9 @@ marketing_automations/
 │   ├── rendering/     # Playwright renderer and render checks (shared by builder and creatives)
 │   ├── brand/         # Brand kits: colour extraction, fonts, logo, revisions
 │   ├── cleanup/       # Background removal (local model, nobg service)
-│   ├── ai/            # Priced, validated, logged Anthropic calls; prompts; model config
-│   ├── costs/         # Price list and AI call log
+│   ├── ai/            # Priced, validated, logged AI calls; one adapter per API format; model per feature
+│   ├── catalogue/     # AI providers, models, approved prices, price checks
+│   ├── costs/         # Cost calculation and AI call log
 │   ├── storage/       # SQLite repositories and migrations
 │   ├── static/        # Browser pages (Preact + htm, vendored libraries)
 │   ├── seeds/         # Starter brand and template
@@ -166,7 +171,7 @@ marketing_automations/
 │   ├── specs/           # Requirement specs, one per task
 │   ├── adrs/            # Architecture decision records
 │   └── diagrams/        # Diagram SVGs and their archify sources
-├── prices.toml        # Per-model prices used to cost every AI call
+├── prices.toml        # Starting prices, read only on first start
 └── CLAUDE.md          # Project guidelines for Claude Code
 ```
 
@@ -184,6 +189,7 @@ marketing_automations/
 | [0008](docs/adrs/0008-brand-template-copies.md) | Brand-specific template copies |
 | [0009](docs/adrs/0009-split-engine-package.md) | Split `engine/` into `rendering/` and `creatives/` |
 | [0010](docs/adrs/0010-image-cleanup.md) | Image cleanup: crop in the browser, background removal on the backend |
+| [0011](docs/adrs/0011-ai-model-catalogue.md) | AI model catalogue: providers, models and approved prices, edited in the UI |
 
 The matching specs are in [docs/specs/](docs/specs/).
 

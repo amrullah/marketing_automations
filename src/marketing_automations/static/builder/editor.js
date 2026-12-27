@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef, useMemo } from "../vendor/htm-preact-standalone.module.js";
-import { get, post, put, request, money, when } from "./api.js";
+import { get, post, put, request, costText, when } from "./api.js";
 import { Controls } from "./controls.js";
 import { Preview } from "./preview.js";
 import { DEFAULT_AIDS } from "./layout.js";
@@ -16,11 +16,11 @@ function Chat({ tid, busy, run, log, setLog, lastCost }) {
     const history = log.map((m) => ({ role: m.role, content: m.text }));
     setLog((l) => [...l, { role: "user", text: message }]);
     const out = await run(() => post(`/api/builder/templates/${tid}/chat`, { message, history }));
-    if (out) setLog((l) => [...l, { role: "assistant", text: out.notes || "Done.", cost: out.round_cost_micro_usd }]);
+    if (out) setLog((l) => [...l, { role: "assistant", text: out.notes || "Done.", cost: costText(out, "round_cost") }]);
   };
   return html`<div class="panel"><h3>Ask the AI for changes</h3>
     <div class="chatlog">${log.length === 0 && html`<p class="hint">For anything the controls don't cover, e.g. “add a soft shadow under the product” or “make it feel more premium”.</p>`}
-      ${log.map((m) => html`<div class=${`msg ${m.role}`}>${m.text}${m.cost != null && html`<small> · ${money(m.cost)}</small>`}</div>`)}</div>
+      ${log.map((m) => html`<div class=${`msg ${m.role}`}>${m.text}${m.cost != null && html`<small> · ${m.cost}</small>`}</div>`)}</div>
     <form class="chatform" onSubmit=${send}>
       <input type="text" value=${text} placeholder="Describe a change…" onInput=${(e) => setText(e.target.value)} disabled=${busy} />
       <button disabled=${busy || !text.trim()}>Send</button></form></div>`;
@@ -31,7 +31,7 @@ function Suggestions({ tid, busy, run, onAccepted, setLog }) {
   const ask = async () => { const out = await run(() => post(`/api/builder/templates/${tid}/suggest`)); if (out) setItems(out.suggestions); };
   const accept = async (s, i) => {
     const out = await run(() => post(`/api/builder/templates/${tid}/accept`, { change_request: s.change_request }));
-    if (out) { setItems((l) => l.filter((_, j) => j !== i)); setLog((l) => [...l, { role: "assistant", text: `Applied “${s.title}”. ${out.notes}`, cost: out.round_cost_micro_usd }]); onAccepted(); }
+    if (out) { setItems((l) => l.filter((_, j) => j !== i)); setLog((l) => [...l, { role: "assistant", text: `Applied “${s.title}”. ${out.notes}`, cost: costText(out, "round_cost") }]); onAccepted(); }
   };
   return html`<div class="panel"><div class="row-head"><h3>Suggest improvements</h3>
       <button class="secondary" disabled=${busy} onClick=${ask}>Ask the AI to critique</button></div>
@@ -71,7 +71,7 @@ export function Editor({ tid, meta, back }) {
   // Runs a call, shows a spinner and a plain message on failure; returns the result or null.
   const run = async (fn) => {
     setError(""); setBusy(true);
-    try { const out = await fn(); if (out && out.round_cost_micro_usd != null) setLastCost(out.round_cost_micro_usd); await reload(); return out; }
+    try { const out = await fn(); if (out && out.round_cost_micro_usd != null) setLastCost(costText(out, "round_cost")); await reload(); return out; }
     catch (e) {
       setError(e.message + (e.detail?.violations ? "\n• " + e.detail.violations.join("\n• ") : ""));
       if (e.detail?.stress) setChecks(e.detail.stress);
@@ -147,7 +147,7 @@ export function Editor({ tid, meta, back }) {
             ${t.status === "active" && html`<button class="secondary" data-testid="make-copy" onClick=${() => setCopying(true)}>Make a copy for a brand</button>`}`}
         <a class="btnlink" href=${`/api/builder/templates/${tid}/export`}>Export</a>
       </div>
-      <div class="cost" title="Calculated from prices.toml">AI cost for this template: <strong>${money(t.cost_micro_usd)}</strong>${lastCost != null && html` · last round ${money(lastCost)}`}</div>
+      <div class="cost" title="Calculated from your approved prices on the Models and prices screen">AI cost for this template: <strong>${costText(t)}</strong>${lastCost != null && html` · last round ${lastCost}`}</div>
     </header>
     ${copying && html`<${MakeCopy} base=${t} brands=${meta.brands} onDone=${(id) => { setCopying(false); location.hash = `#/t/${id}`; }} onCancel=${() => setCopying(false)} />`}
     ${error && html`<p class="error" role="alert">${error}</p>`}

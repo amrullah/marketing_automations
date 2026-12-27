@@ -1,10 +1,15 @@
-"""Price list loading and cost calculation. Costs are computed by the tool, never by the AI."""
+"""Prices and cost calculation. Costs are computed by the tool, never by the AI.
+
+The app's prices are approved by the owner and live in the catalogue (ADR 0011 #2). `PriceList` reads prices.toml,
+which only fills an empty price table.
+"""
 
 import tomllib
 from dataclasses import dataclass, asdict
 from pathlib import Path
+from typing import Protocol
 
-_FIELDS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
+PRICE_FIELDS = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
 
 
 class PriceError(Exception):
@@ -12,7 +17,11 @@ class PriceError(Exception):
 
 
 class MissingPrice(PriceError):
-    """The model is not in prices.toml, so no AI call may be made with it."""
+    """The model has no approved price, so no AI call may be made with it."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__(f"There is no approved price for the model '{model}'. Add one on the Models and prices screen "
+                         "(Settings → Models and prices), then try again.")
 
 
 @dataclass(frozen=True)
@@ -24,6 +33,7 @@ class ModelPrice:
     cache_write_5m: float
     cache_write_1h: float
     cache_read: float
+    peak_rate: bool = False  # the provider charges less at certain hours, so costs are an upper limit
 
     def snapshot(self) -> dict:
         return asdict(self)
@@ -36,6 +46,37 @@ class Usage:
     cache_write_5m_tokens: int = 0
     cache_write_1h_tokens: int = 0
     cache_read_tokens: int = 0
+
+
+class Cost(int):
+    """Micro-dollars plus how to read them: an upper limit, or an estimate. A sum keeps every mark of its parts."""
+
+    up_to: bool
+    estimated: bool
+
+    def __new__(cls, value: int = 0, up_to: bool = False, estimated: bool = False) -> "Cost":
+        cost = super().__new__(cls, value)
+        cost.up_to, cost.estimated = bool(up_to), bool(estimated)
+        return cost
+
+    def __add__(self, other: int) -> "Cost":
+        return Cost(int(self) + int(other), self.up_to or getattr(other, "up_to", False),
+                    self.estimated or getattr(other, "estimated", False))
+
+    __radd__ = __add__
+
+
+def cost_fields(name: str, cost: int) -> dict:
+    """A cost for an API answer: `<name>_micro_usd` with its two labels beside it (ADR 0011 #11)."""
+    return {f"{name}_micro_usd": int(cost), f"{name}_up_to": getattr(cost, "up_to", False),
+            f"{name}_estimated": getattr(cost, "estimated", False)}
+
+
+class PriceSource(Protocol):
+    """Where a call's price comes from: the catalogue in the app, a PriceList in small tests and scripts."""
+
+    def require(self, model: str) -> ModelPrice: ...
+    def has(self, model: str) -> bool: ...
 
 
 class PriceList:
@@ -54,7 +95,7 @@ class PriceList:
                 prices[model] = ModelPrice(
                     model=model,
                     effective_from=str(entry["effective_from"]),
-                    **{f: float(entry[f]) for f in _FIELDS},
+                    **{f: float(entry[f]) for f in PRICE_FIELDS},
                 )
             except KeyError as exc:
                 raise PriceError(f"Price for '{model}' is missing {exc}") from exc
@@ -64,10 +105,13 @@ class PriceList:
         try:
             return self._prices[model]
         except KeyError:
-            raise MissingPrice(f"No price for model '{model}' in prices.toml; add it before making AI calls") from None
+            raise MissingPrice(model) from None
 
     def has(self, model: str) -> bool:
         return model in self._prices
+
+    def all(self) -> list[ModelPrice]:
+        return list(self._prices.values())
 
 
 def cost_micro_usd(price: ModelPrice, usage: Usage) -> int:
