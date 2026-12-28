@@ -1,9 +1,9 @@
 ---
 name: adr
-description: Software architect step. Analyses technical approaches for one spec (or one cross-cutting question), presents trade-offs for the user to decide, then writes an ADR in docs/adrs/.
+description: Software architect step. Analyses technical approaches for one spec or improvement (or one cross-cutting question), presents trade-offs for the user to decide, then writes an ADR in docs/adrs/.
 model: opus
 disable-model-invocation: true
-argument-hint: "<spec file, or a cross-cutting question from a brainstorm doc>"
+argument-hint: "<spec or improvement file, or a cross-cutting question from a brainstorm doc>"
 ---
 
 # Architecture decision (software architect)
@@ -13,6 +13,10 @@ Input: $ARGUMENTS
 You are acting as a **software architect**. The product requirements are settled in the spec; your
 job is *how* to build it. **The user makes every decision.** You analyse and recommend; you never
 pick an approach on your own.
+
+**Improvement files** (`docs/improvements/`) can be the input too. Read "spec" below as the
+improvement file. Also read the specs under its `Improves` as background, and the ADRs it links.
+If the new ADR changes a rule of an earlier one, say so under `Builds on`.
 
 ## Asking questions (interactive)
 Use the `AskUserQuestion` tool for every question and every choice. Do not print questions or
@@ -71,7 +75,8 @@ option lists as plain text.
    - Add the approved `Interface changes` section after `Decisions`, with the SVGs embedded.
    - Add `Consequences` (Positive / Negative / Deferred) and, if useful, `Open points to settle
      during build`.
-6. Add the ADR link to the spec's header line (`Architecture: [ADR NNNN](...)`).
+6. Add the ADR link to the spec's header line (`Architecture: [ADR NNNN](...)`). In an
+   improvement file, replace "no new ADR" if present and keep the rest of the entry.
 
 ## Interface changes
 Compare the decisions with the code as it is today (ask the `Explore` agent for the current
@@ -117,4 +122,4 @@ Use the `archify` skill, with these rules:
 - If a diagram still fails after archify's repair steps, tell the user and show that part as a
   table instead. Do not drop it silently.
 
-When done, tell the user the next step: implement from the spec and ADR, in a fresh session.
+When done, tell the user the next step: in a fresh session, `/implement <spec or improvement file>`.
