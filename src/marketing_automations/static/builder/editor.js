@@ -5,11 +5,11 @@ import { Preview } from "./preview.js";
 import { DEFAULT_AIDS } from "./layout.js";
 import { MakeCopy, BaseNote } from "./copy.js";
 import { ChoicePicker } from "./choice.js";
+import { MissingNote } from "./missing.js";
 
 const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version", copy: "Made as a brand copy", promote: "Promoted from a copy" };
 
-function Chat({ tid, busy, run, log, setLog, picker, sent }) {
-  const [text, setText] = useState("");
+function Chat({ tid, busy, run, log, setLog, picker, sent, text, setText, input }) {
   const send = async (e) => {
     e.preventDefault();
     const message = text.trim(); if (!message || busy) return;
@@ -24,7 +24,7 @@ function Chat({ tid, busy, run, log, setLog, picker, sent }) {
     <div class="chatlog">${log.length === 0 && html`<p class="hint">For anything the controls don't cover, e.g. “add a soft shadow under the product” or “make it feel more premium”.</p>`}
       ${log.map((m) => html`<div class=${`msg ${m.role}`}>${m.text}${m.cost != null && html`<small> · ${m.cost}</small>`}</div>`)}</div>
     <form class="chatform" onSubmit=${send}>
-      <input type="text" value=${text} placeholder="Describe a change…" onInput=${(e) => setText(e.target.value)} disabled=${busy} />
+      <input type="text" ref=${input} value=${text} placeholder="Describe a change…" onInput=${(e) => setText(e.target.value)} disabled=${busy} />
       <button disabled=${busy || !text.trim()}>Send</button></form></div>`;
 }
 
@@ -59,6 +59,8 @@ export function Editor({ tid, meta, back }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [log, setLog] = useState([]);
+  const [message, setMessage] = useState("");    // the chat box, which the missing-field notice can fill
+  const chatInput = useRef(null);
   const [checks, setChecks] = useState(null);
   const [name, setName] = useState("");
   const [failedRev, setFailedRev] = useState(null); // revision whose save failed the stress test
@@ -144,6 +146,10 @@ export function Editor({ tid, meta, back }) {
     try { const o = await request("POST", "/api/builder/templates", fd); location.hash = `#/t/${o.template.id}`; } catch (e) { setError(e.message); }
   };
 
+  // Fills the chat box only: the owner may edit the message before sending it.
+  const suggestMessage = (text) => { setMessage(text); chatInput.current?.focus(); };
+  const dismissMissing = () => run(() => post(`/api/builder/templates/${tid}/dismiss-missing-note`));
+
   const isCopy = t.kind === "copy";
   const picker = (feature, label, testid) => {
     const stored = st.ai_choices[feature];
@@ -175,11 +181,12 @@ export function Editor({ tid, meta, back }) {
     ${copying && html`<${MakeCopy} base=${t} brands=${meta.brands} onDone=${(id) => { setCopying(false); location.hash = `#/t/${id}`; }} onCancel=${() => setCopying(false)} />`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
     ${busy && html`<p class="busy">Working… AI rounds can take a few minutes.</p>`}
+    ${st.missing_note && html`<${MissingNote} meta=${meta} note=${st.missing_note} busy=${busy} onUse=${suggestMessage} onDismiss=${dismissMissing} />`}
 
     <div class="cols">
       <div class="left">
         <${Chat} tid=${tid} busy=${busy} run=${runAI} log=${log} setLog=${setLog} sent=${picked.template_edit}
-          picker=${picker("template_edit", "Chat changes", "chat")} />
+          text=${message} setText=${setMessage} input=${chatInput} picker=${picker("template_edit", "Chat changes", "chat")} />
         <${Suggestions} tid=${tid} busy=${busy} run=${runAI} onAccepted=${() => {}} setLog=${setLog} sent=${picked.template_suggest}
           chatSent=${picked.template_edit} picker=${picker("template_suggest", "Suggest improvements", "suggest")} />
         <${Controls} meta=${meta} head=${head} draft=${draft} onChange=${onControl} />

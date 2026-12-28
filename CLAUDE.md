@@ -17,13 +17,25 @@ src/ for code
 tests/ for unit and integration tests.
 docs/adrs for ADR
 docs/specs for requirement specs
+docs/brainstormings for product-direction cycles
+docs/improvements for improvements to built features
 
 ## Workflow
 Each step runs in a fresh session; the doc it writes is the handoff to the next step.
+
+New features:
 - `/brainstorm`: product-direction cycle → task list in docs/brainstormings
 - `/spec <task>`: one requirement spec per task → docs/specs
 - `/adr <spec>`: architect trade-offs, user decides → docs/adrs
-- based on requirement spec and adr write code and tests.
+- `/implement <spec>`: tests first, then code
+
+A problem in a built feature:
+- `/improve <what went wrong>`: one problem → docs/improvements. Several unrelated problems or a new capability go to `/brainstorm`.
+- `/adr <improvement>`: only if a technical choice is still open
+- `/implement <improvement>`: tests first, then code
+
+Both end with `/commit`.
+
 - Verify by running tests. NEVER run Tests with real AI call for small changes. ALWAYS ask permission first.
 
 

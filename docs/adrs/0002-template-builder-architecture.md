@@ -4,6 +4,7 @@
 - Date: 2026-12-10
 - Related spec: [template-builder-and-brand-kit.md](../specs/template-builder-and-brand-kit.md)
 - Builds on: [ADR 0001](0001-creative-pattern-library-poc-architecture.md)
+- Changed by: [complete-first-drafts](../improvements/2026-12-28-complete-first-drafts.md)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # Spec: Model Choice for Template Layouts
 
-Status: Built · Date: 2026-12-28 · Follows: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 2) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md) and [model-catalogue-and-price-updates.md](model-catalogue-and-price-updates.md) · Architecture: [ADR 0012](../adrs/0012-template-model-choice.md)
+Status: Built · Date: 2026-12-28 · Follows: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 2) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md) and [model-catalogue-and-price-updates.md](model-catalogue-and-price-updates.md) · Architecture: [ADR 0012](../adrs/0012-template-model-choice.md) · Changed by: [complete-first-drafts](../improvements/2026-12-28-complete-first-drafts.md)
 
 ## Why
 

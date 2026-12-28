@@ -59,7 +59,7 @@ def test_create_from_prompt_logs_cost_and_builds_manifest(env):
 def test_create_from_reference_stores_and_shrinks_image(env):
     settings, repo, _, make, _ = env
     svc, backend = make(good_answer())
-    out = svc.create(style="offer_sale", reference=reference_png())
+    out = svc.create(style="minimal_product", reference=reference_png())
     img_blocks = [b for b in backend.requests[0].messages[-1]["content"] if b["type"] == "image"]
     assert len(img_blocks) == 1
     import base64

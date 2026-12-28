@@ -98,7 +98,8 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     catalogue.used_by = features.used_by
     if backend is None and use_default_backend:
         backend = ProviderBackends(catalogue)
-    builder = BuilderService(settings, templates, calls, catalogue, backend, features, brands=brand_repo)
+    builder = BuilderService(settings, templates, calls, catalogue, backend, features, brands=brand_repo,
+                             app_settings=app_settings)
     brand_svc = BrandService(settings, brand_repo, templates, calls, catalogue, backend, features)
 
     drafts = DraftService(settings, builder, DraftRepository(db), templates, calls, catalogue)

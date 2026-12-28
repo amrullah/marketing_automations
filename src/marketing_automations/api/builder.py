@@ -165,6 +165,7 @@ def build_router(
             "ai_choices": {f: {**choice, "note": note} for f in TEMPLATE_FEATURES
                            for choice, note in [svc.choice_for(t, f)]},
             "drafts": drafts.drafts(tid),
+            "missing_note": svc.missing_note(tid),
             "reference_url": settings.media_url(t.reference_thumb_uri) if t.reference_thumb_uri else None,
         }
 
@@ -267,6 +268,13 @@ def build_router(
     @r.post("/templates/{tid}/dismiss-base-note")
     def dismiss_base_note(tid: str) -> dict:
         return guarded(lambda: tp(templates.dismiss_base_note(tid)))
+
+    @r.post("/templates/{tid}/dismiss-missing-note")
+    def dismiss_missing_note(tid: str) -> dict:
+        def run():
+            svc.dismiss_missing_note(tid)
+            return _state(tid)
+        return guarded(run)
 
     @r.post("/import", status_code=201)
     def import_(file: UploadFile = File(...)) -> dict:

@@ -1,6 +1,6 @@
 # Improvement: Complete First Drafts
 
-Status: Draft · Date: 2026-12-28 · Improves: [template-model-choice.md](../specs/template-model-choice.md), [template-builder-and-brand-kit.md](../specs/template-builder-and-brand-kit.md) · Brainstorm: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 2) · Architecture: no new ADR; changes one rule of [ADR 0002](../adrs/0002-template-builder-architecture.md) #1 and builds on [ADR 0012](../adrs/0012-template-model-choice.md)
+Status: Built · Date: 2026-12-28 · Improves: [template-model-choice.md](../specs/template-model-choice.md), [template-builder-and-brand-kit.md](../specs/template-builder-and-brand-kit.md) · Brainstorm: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 2) · Architecture: no new ADR; changes one rule of [ADR 0002](../adrs/0002-template-builder-architecture.md) #1 and builds on [ADR 0012](../adrs/0012-template-model-choice.md)
 
 ## Problem
 

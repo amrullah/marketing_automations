@@ -2,6 +2,7 @@ import { html, useState, useEffect } from "../vendor/htm-preact-standalone.modul
 import { get, post, request, costText } from "./api.js";
 import { Frame } from "../common/preview.js";
 import { ChoicePicker } from "./choice.js";
+import { fieldNames } from "./missing.js";
 
 const POLL_MS = 700;
 
@@ -60,6 +61,7 @@ export function Drafts({ tid, meta, fresh }) {
       ${d.status === "ok" && d.has_design && html`
         <${Frame} width=${300} title=${`Draft by ${d.model_label}`} deps=${[d.id, palette]}
           load=${() => request("POST", `/api/builder/templates/drafts/${tid}/candidates/${d.id}/preview`, { palette })} />
+        ${d.missing.length > 0 && html`<p class="warn" data-testid="draft-missing">Missing: ${fieldNames(meta, d.missing).join(", ")}</p>`}
         ${d.note && html`<p class="note">${d.note}</p>`}
         <button onClick=${() => keep(d)}>Keep this one</button>`}
     </div>`)}</div>

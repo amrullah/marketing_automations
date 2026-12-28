@@ -20,14 +20,16 @@ from ..ai.images import check_image, image_block, save_reference, shrink
 from ..ai.priced import NOT_CONFIGURED, AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
 from ..costs.calls import CallLog
-from ..costs.pricing import Cost, PriceSource
+from ..costs.pricing import Cost, MissingPrice, PriceSource
 from ..rendering.renderer import Renderer
 from ..settings import Settings
+from ..storage.app_settings import AppSettingsRepository
 from ..storage.brands import BrandRepository
 from ..storage.templates import Revision, Template, TemplateRepository, new_id
 from ..design import contract
 from ..design.colors import PRESET_PALETTES, preset
 from ..design.compiler import CompileInput, compile_document
+from ..design.completeness import add_message, missing_fields, still_missing
 from ..design.fields import CATALOG, STYLES, clamp_max_chars
 from ..design.models import CANVAS_SIZE, FieldSpec, Manifest, TemplateSettings
 from ..design.samples import sample_product
@@ -168,9 +170,11 @@ class BuilderService:
     def __init__(
         self, settings: Settings, templates: TemplateRepository, calls: CallLog, prices: PriceSource,
         backend: AIBackend | None, config: AIConfig | None = None, brands: BrandRepository | None = None,
+        app_settings: AppSettingsRepository | None = None,
     ) -> None:
         self.settings, self.templates, self.calls, self.prices = settings, templates, calls, prices
         self.backend, self.config, self.brands = backend, config or AIConfig(), brands
+        self.app_settings = app_settings
 
     # ---- AI plumbing
     def ai_configured(self) -> bool:
@@ -274,18 +278,35 @@ class BuilderService:
             captured["cand"] = cand
             return errs
 
-        total, violations = 0, None
+        total, violations, missing = 0, None, None
+        usable: tuple[list[str], Candidate] | None = None  # a first draft that only lacks fields
         hist = [m for m in history[-self.config.history_messages:] if m.get("role") in ("user", "assistant")]
-        for attempt in (1, 2):
+        for attempt in (1, 2):  # one automatic retry, for broken rules or missing fields, costed like any call
             content: list[dict] = [image_block(img) for img in images]
             content.append({"type": "text", "text": prompts.round_request_text(
-                style=style, request=request, current=current_view, violations=violations)})
-            data, problems, cost = self._call(feature, template_id, revision_id, hist + [{"role": "user", "content": content}],
-                                              prompts.ROUND_SCHEMA, validate, model, spent)
+                style=style, request=request, current=current_view, violations=violations, missing=missing)})
+            try:
+                data, problems, cost = self._call(feature, template_id, revision_id,
+                                                  hist + [{"role": "user", "content": content}],
+                                                  prompts.ROUND_SCHEMA, validate, model, spent)
+            except (AIError, BuilderError, MissingPrice) as exc:
+                if usable is None:
+                    raise
+                log.warning("The retry for missing fields got no answer: template=%s: %s", template_id, exc)
+                break
             total += cost
-            if not problems:
-                return captured["cand"], total
-            violations = problems  # one automatic retry with the errors fed back, logged and costed like any call
+            if problems:
+                violations, missing = problems, None
+                continue
+            cand = captured["cand"]
+            # Only a first draft must be complete: in a change, the owner may ask to remove a field.
+            missing, violations = [] if current else missing_fields(cand.html, cand.settings, style), None
+            if not missing:
+                return cand, total
+            if usable is None or len(missing) <= len(usable[0]):  # a tie goes to the retry
+                usable = missing, cand
+        if usable:
+            return usable[1], total
         raise RoundRejected(
             "The AI's design didn't follow the template rules, even after a retry. Your template is unchanged. "
             "Try rewording the request.", violations or [])
@@ -310,7 +331,9 @@ class BuilderService:
             check_image(reference)  # raises InvalidImage
             images.append(shrink(reference))
         tid = new_id()
-        cand, cost = self.first_draft(template_id=tid, style=style, name=name, prompt=prompt, images=images)
+        spent: list[Cost] = []  # includes a retry that was charged but gave no usable answer
+        cand, _ = self.first_draft(template_id=tid, style=style, name=name, prompt=prompt, images=images, spent=spent)
+        cost = sum(spent, Cost())
         final_name = (name or cand.ai_name or STYLES[style]["label"]).strip()
         tpl, rev = self.templates.create(template_id=tid, name=final_name, style=style, source="ai_create",
                                          html=cand.html, css=cand.css, settings=cand.settings,
@@ -379,6 +402,26 @@ class BuilderService:
     def accept_suggestion(self, template_id: str, change_request: str,
                           model: FeatureModel | None = None) -> RoundOutcome:
         return self.edit(template_id, change_request, feature="template_edit", source="ai_suggest", model=model)
+
+    # ---- what the first draft left out
+    def missing_note(self, template_id: str) -> dict | None:
+        """The fields the first draft lacked and the design still lacks, unless the owner dismissed the notice."""
+        if self.app_settings is None or self.app_settings.get(f"missing_note_dismissed:{template_id}"):
+            return None
+        template = self.templates.get(template_id)
+        revisions = {r.id: r for r in self.templates.history(template_id)}
+        rev, later = revisions.get(template.head_revision_id), []
+        while rev and rev.source != "ai_create":  # back to the draft this version grew from
+            later.append(missing_fields(rev.html, rev.settings, template.style))
+            rev = revisions.get(rev.parent_id)
+        if rev is None:
+            return None
+        fields = still_missing(missing_fields(rev.html, rev.settings, template.style), later)
+        return {"fields": fields, "message": add_message(fields)} if fields else None
+
+    def dismiss_missing_note(self, template_id: str) -> None:
+        self.templates.get(template_id)
+        self.app_settings.set(f"missing_note_dismissed:{template_id}", {"dismissed": True})
 
     # ---- controls (no AI)
     def apply_controls(

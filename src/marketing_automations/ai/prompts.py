@@ -25,7 +25,7 @@ def system_prompt() -> str:
         + ")"
         for k, f in CATALOG.items()
     )
-    style_lines = "\n".join(f"- {k} ({v['label']}): {_STYLE_GUIDANCE[k]} Typical fields: {', '.join(v['fields'])}."
+    style_lines = "\n".join(f"- {k} ({v['label']}): {_STYLE_GUIDANCE[k]} Required fields: {', '.join(v['fields'])}."
                             for k, v in STYLES.items())
     font_lines = "\n".join(
         f"- {cat}: " + ", ".join(f.id for f in fonts.catalog().values() if f.category == cat)
@@ -61,6 +61,10 @@ star_rating is rendered as star glyphs by the tool. benefit_1..benefit_4: use a 
 
 # Styles
 {style_lines}
+For a first draft, the request describes the look and mood; the style decides the content. Include every required \
+field of the style, visible, and compose the layout around them. If the request says "empty", "no text", "no logos" \
+or "negative space", apply that to the background art, never to the fields. When changing an existing template, do as \
+the owner asks, including removing a field.
 
 # Colour roles (brand-neutral)
 core: primary, secondary, accent, background, text. derived: on_primary, on_secondary, on_accent (readable text ON that colour),
@@ -132,7 +136,8 @@ SUGGEST_SCHEMA = {
 }
 
 
-def round_request_text(*, style: str, request: str, current: dict | None, violations: list[str] | None = None) -> str:
+def round_request_text(*, style: str, request: str, current: dict | None, violations: list[str] | None = None,
+                       missing: list[str] | None = None) -> str:
     """The per-round user text. Includes the current revision so rounds are stateless."""
     parts = [f"Template style: {style} ({STYLES[style]['label']})."]
     if current:
@@ -141,6 +146,10 @@ def round_request_text(*, style: str, request: str, current: dict | None, violat
     if violations:
         parts.append("Your previous answer broke the contract. Fix ALL of these and return the full html and css again:\n- "
                      + "\n- ".join(violations))
+    if missing:
+        parts.append("Your previous answer left out or hid required fields of this style. Include every one of them, "
+                     "visible, compose the layout around them and return the full html and css again:\n- "
+                     + "\n- ".join(f"{CATALOG[k].label} ({k})" for k in missing))
     return "\n\n".join(parts)
 
 

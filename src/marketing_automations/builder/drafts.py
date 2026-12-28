@@ -11,6 +11,7 @@ import time
 from ..catalogue.service import Catalogue
 from ..costs.calls import CallLog
 from ..costs.pricing import Cost, cost_fields
+from ..design.completeness import missing_fields
 from ..design.fields import STYLES
 from ..settings import Settings
 from ..storage.drafts import DraftRepository
@@ -52,9 +53,11 @@ class DraftService:
 
     def _draft(self, c: dict) -> dict:
         model = self.catalogue.repo.model(c["model_id"])
+        style = self._request(c["template_id"])["style"]
+        missing = missing_fields(c["html"], c["settings"], style) if c["html"] is not None else []
         return {"id": c["id"], "model": c["model_id"], "model_label": model.label if model else c["model_id"],
                 "effort": c["effort"], "status": c["status"], "error": c["error"], "note": c["note"],
-                "has_design": c["html"] is not None, "duration_ms": c["duration_ms"],
+                "has_design": c["html"] is not None, "missing": missing, "duration_ms": c["duration_ms"],
                 **cost_fields("cost", Cost(c["cost_micro_usd"], c["cost_up_to"], c["cost_estimated"]))}
 
     def drafts(self, template_id: str) -> list[dict]:
