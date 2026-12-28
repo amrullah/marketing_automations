@@ -182,7 +182,7 @@ def compile_document(inp: CompileInput) -> str:
 
     w, h = CANVAS_SIZE
     root_vars = (
-        inp.colors.css_vars()
+        inp.colors.with_tone(settings.tone).css_vars()
         + f"--font-heading:{roles['heading'].stack};--font-body:{roles['body'].stack};"
     )
     base = f"html,body{{margin:0;padding:0;width:{w}px;height:{h}px;overflow:hidden;}}*{{box-sizing:border-box;}}"

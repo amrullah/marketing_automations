@@ -3,7 +3,7 @@
 import hashlib
 import logging
 from dataclasses import asdict
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from ..ai.backend import AIError, AIRefused
 from ..ai.images import MAX_UPLOAD_BYTES, InvalidImage, check_image
 from ..brand.resolve import BrandError, BrandNotAvailable
-from ..design import fonts
+from ..design import fonts, guided
 from ..design.colors import PRESET_PALETTES
 from ..design.fields import CATALOG, STYLES
 from ..design.models import LOGO_CORNERS, POSITION_PRESETS
@@ -24,7 +24,7 @@ from ..costs.pricing import MissingPrice, cost_fields
 from ..rendering.renderer import RenderError
 from ..settings import Settings
 from ..storage.brands import BrandRepository
-from ..storage.references import ReferenceNotFound, ReferenceRepository
+from ..storage.references import MAX_TAG_CHARS, MAX_TAGS, ReferenceNotFound, ReferenceRepository
 from ..builder.template_io import ImportError_, export_template, import_template_with_message
 from ..storage.templates import CopyError, NothingToRedo, NothingToUndo, Revision, Template, TemplateNotFound, TemplateRepository
 
@@ -49,10 +49,35 @@ class DraftChoice(BaseModel):
     effort: str | None = None
 
 
-class BriefIn(BaseModel):
+class AddedDraft(DraftChoice):
+    round: int | None = None  # the latest round when left out
+
+
+Tags = Annotated[list[Annotated[str, Field(max_length=MAX_TAG_CHARS)]], Field(max_length=MAX_TAGS)]
+
+
+class GuidedIn(BaseModel):
+    """What the owner chose in the form. An input that is null or left out means "Let the AI decide"."""
+
+    inputs: dict[str, str | None] = {}
+    prompt: str = ""  # the free text
+
+
+class CheckIn(GuidedIn):
+    style: str = "minimal_product"
+    tags: Tags = []
+    reference_id: str | None = None
+
+
+class RoundIn(GuidedIn):
+    tags_used: Tags = []
+    tags_removed: Tags = []
+    choices: list[DraftChoice] = Field(min_length=1, max_length=MAX_DRAFTS)
+
+
+class BriefIn(RoundIn):
     style: str = "minimal_product"
     name: str | None = None
-    prompt: str = ""
     reference_id: str | None = None
     choices: list[DraftChoice] = Field([], max_length=MAX_DRAFTS)
 
@@ -181,6 +206,7 @@ def build_router(
             "positions": list(POSITION_PRESETS), "logo_corners": list(LOGO_CORNERS),
             "brands": [{"id": b.id, "name": b.name} for b in brands.list(status="active")],
             "ai_options": svc.config.template_options(),
+            "guided_inputs": guided.for_form(),
         }
 
     @r.get("/templates")
@@ -193,14 +219,19 @@ def build_router(
         """Copy a template, with its model choices. New designs start at /templates/drafts."""
         return guarded(lambda: _outcome(svc.create(style="", name=name or None, from_template_id=from_template_id)))
 
-    def library_reference(reference_id: str | None):
-        """A reference comes only from the library (ADR 0007): upload to /api/references first."""
+    def known_reference(reference_id: str | None):
         if not reference_id:
             return None
         try:
-            ref = references.get(reference_id)
+            return references.get(reference_id)
         except ReferenceNotFound:
             raise HTTPException(404, detail="Reference not found") from None
+
+    def library_reference(reference_id: str | None):
+        """A reference comes only from the library (ADR 0007): upload to /api/references first."""
+        ref = known_reference(reference_id)
+        if ref is None:
+            return None
         if ref.status == "retired":
             raise HTTPException(409, detail="That reference is retired. Restore it to start a template from it.")
         return ref
@@ -211,7 +242,15 @@ def build_router(
         ref = library_reference(body.reference_id)
         return guarded(lambda: drafts.view(drafts.start(
             style=body.style, name=(body.name or "").strip() or None, prompt=body.prompt, reference=ref,
-            choices=[c.model_dump() for c in body.choices])))
+            choices=[c.model_dump() for c in body.choices], inputs=body.inputs, tags_used=body.tags_used,
+            tags_removed=body.tags_removed)))
+
+    @r.post("/templates/drafts/check")
+    def check_brief(body: CheckIn) -> dict:
+        """The request text and the wording to point out. A retired reference is fine: its brief may be older."""
+        ref = known_reference(body.reference_id)
+        return guarded(lambda: drafts.check(style=body.style, inputs=body.inputs, tags=body.tags, prompt=body.prompt,
+                                            has_reference=ref is not None))
 
     @r.get("/templates/drafts")
     def list_drafts() -> list[dict]:
@@ -222,8 +261,16 @@ def build_router(
         return guarded(lambda: drafts.view(tid))
 
     @r.post("/templates/drafts/{tid}/candidates", status_code=202)
-    def add_draft(tid: str, body: DraftChoice) -> dict:
-        return guarded(lambda: drafts.add(tid, body.model_dump()))
+    def add_draft(tid: str, body: AddedDraft) -> dict:
+        return guarded(lambda: drafts.add(tid, {"model": body.model, "effort": body.effort}, body.round))
+
+    @r.post("/templates/drafts/{tid}/rounds", status_code=202)
+    def start_round(tid: str, body: RoundIn) -> dict:
+        def run():
+            drafts.new_round(tid, inputs=body.inputs, tags_used=body.tags_used, tags_removed=body.tags_removed,
+                             prompt=body.prompt, choices=[c.model_dump() for c in body.choices])
+            return drafts.view(tid)
+        return guarded(run)
 
     @r.post("/templates/drafts/{tid}/candidates/{cid}/preview", response_class=HTMLResponse)
     def preview_draft(tid: str, cid: str, body: PreviewIn) -> HTMLResponse:

@@ -1,0 +1,93 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "ADR 0013: package interaction changes",
+  "locale": "en",
+  "output": "0013-packages.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "api",
+   "sublabel": "Round + check routes",
+   "change": "modified"
+  },
+  {
+   "id": "builder",
+   "type": "backend",
+   "label": "builder",
+   "sublabel": "Request, check, rounds",
+   "change": "modified"
+  },
+  {
+   "id": "ai",
+   "type": "backend",
+   "label": "ai",
+   "sublabel": "First-draft rules",
+   "change": "modified"
+  },
+  {
+   "id": "design",
+   "type": "backend",
+   "label": "design",
+   "sublabel": "Guided inputs + tone",
+   "change": "modified"
+  },
+  {
+   "id": "storage",
+   "type": "database",
+   "label": "storage",
+   "sublabel": "SQLite",
+   "change": "modified"
+  }
+ ],
+ "connections": [
+  {
+   "id": "api_builder",
+   "from": "api",
+   "to": "builder",
+   "label": "Rounds, check",
+   "change": "modified",
+   "detail": "Starts a round, and asks for the request text and the wording findings while the owner types.",
+   "variant": "emphasis"
+  },
+  {
+   "id": "api_design",
+   "from": "api",
+   "to": "design",
+   "label": "Input options",
+   "change": "modified",
+   "detail": "The meta route sends the guided inputs to the form, as it does the styles."
+  },
+  {
+   "id": "builder_design",
+   "from": "builder",
+   "to": "design",
+   "label": "Inputs, tone",
+   "change": "modified",
+   "detail": "Turns the chosen inputs into request wording and sets the tone on the first draft."
+  },
+  {
+   "id": "builder_ai",
+   "from": "builder",
+   "to": "ai",
+   "label": "Built request",
+   "change": "modified",
+   "detail": "Sends the request text stored with the round."
+  },
+  {
+   "id": "builder_storage",
+   "from": "builder",
+   "to": "storage",
+   "label": "Rounds table",
+   "change": "modified",
+   "detail": "Stores each round with its inputs, tags and request text."
+  }
+ ]
+}

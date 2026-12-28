@@ -9,6 +9,7 @@ from .fields import CATALOG, TEXT_FIELDS
 
 CANVAS_SIZE = (1080, 1350)
 ProductMode = Literal["cutout", "photo"]
+Tone = Literal["follow", "light", "dark"]
 
 # Nudge from the designed position, as a percentage of the image's own size.
 POSITION_PRESETS: dict[str, tuple[int, int]] = {
@@ -66,6 +67,7 @@ class ElementLayout(BaseModel):
 
 
 class TemplateSettings(BaseModel):
+    tone: Tone = "follow"  # a fixed tone swaps the brand's background and text when needed (ADR 0013 #4)
     default_fonts: dict[Literal["heading", "body"], str] = Field(
         default_factory=lambda: {"heading": "playfair-display", "body": "inter"}
     )

@@ -11,8 +11,8 @@ function App() {
   if (!meta) return html`<main><p>Loading…</p></main>`;
   const m = route.match(/^#\/t\/([\w-]+)/);
   const open = (id) => { location.hash = `#/t/${id}`; };
-  const d = route.match(/^#\/d\/([\w-]+)(\/new)?/);
-  if (d) return html`<${Drafts} key=${d[1]} tid=${d[1]} fresh=${!!d[2]} meta=${meta} />`;
+  const d = route.match(/^#\/d\/([\w-]+)/);
+  if (d) return html`<${Drafts} key=${d[1]} tid=${d[1]} meta=${meta} />`;
   return m ? html`<${Editor} key=${m[1]} tid=${m[1]} meta=${meta} />` : html`<${List} meta=${meta} open=${open} />`;
 }
 render(html`<${App} />`, document.getElementById("app"));

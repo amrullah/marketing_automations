@@ -153,10 +153,11 @@ Page addresses assume port 8000. Workflows marked (AI) need the API key.
 ### Design a template (AI)
 
 1. Open **Template Builder**: <http://localhost:8000/builder>
-2. Under **New template**, choose **From a description** or **From a reference ad**, then click **Create first draft**. This can take up to a minute.
-3. Adjust it with the controls, by chatting with the AI, or by dragging elements.
-4. Click **Run stress test** to check that long text still fits.
-5. Click **Save template**. It can now be chosen on the Generate page.
+2. Under **New template**, choose **From a description** or **From a reference ad**. Choose any options you like, such as mood or light, then click **Create first draft**. This can take up to a minute.
+3. Click **Keep this one** on the draft you like. To try again, change the form and click **Ask for another round**.
+4. Adjust it with the controls, by chatting with the AI, or by dragging elements.
+5. Click **Run stress test** to check that long text still fits.
+6. Click **Save template**. It can now be chosen on the Generate page.
 
 ### Collect reference ads
 

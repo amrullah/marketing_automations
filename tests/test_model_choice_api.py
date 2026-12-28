@@ -129,10 +129,11 @@ def test_ready_draft_is_readable_while_another_runs(c, backend):
     assert by_model(wait_drafts(c, tid))[DEEP]["status"] == "ok"
 
 
-def test_single_draft_is_kept_automatically(c):
-    brief = draft(c)  # no choice: the Settings default
+def test_single_draft_is_kept_only_by_the_owner(c):
+    brief = wait_drafts(c, start_drafts(c)["template_id"])  # no choice: the Settings default
     assert [(d["model"], d["effort"]) for d in brief["drafts"]] == [(OPUS, "high")]
-    assert brief["kept_candidate_id"] == brief["drafts"][0]["id"]
+    assert brief["kept_candidate_id"] is None  # ADR 0013 #7 changed ADR 0012 #2
+    assert keep(c, brief["template_id"], brief["drafts"][0]["id"]).status_code == 200
     st = state(c, brief["template_id"])
     assert st["template"]["status"] == "draft" and st["head"]["source"] == "ai_create"
     assert c.get(DRAFTS).json() == []  # no longer unfinished

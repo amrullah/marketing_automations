@@ -53,6 +53,7 @@ def test_rename_a_reference_and_pick_it_in_the_builder(live_server):
         page.get_by_test_id("ref-card").get_by_text("Tech ad").click()
         page.get_by_test_id("ref-chosen").get_by_text("Using “Tech ad”").wait_for()
         page.get_by_role("button", name="Create first draft").click()
+        page.get_by_role("button", name="Keep this one").click()
         page.wait_for_url("**/builder#/t/*", timeout=60000)
         tid = page.url.rsplit("/", 1)[-1]
         ref = httpx.get(base + "/api/references").json()[0]

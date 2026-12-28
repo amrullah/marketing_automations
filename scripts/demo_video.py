@@ -220,7 +220,10 @@ def record(page: Page, base: str, assets: dict[str, Path], tl: Timeline, real_ai
     if real_ai:  # the fake AI answers instantly, so there is nothing to wait for
         caption(page, "⏩ Claude is designing the template", f"sped up {tl.speed:g}×")
     with tl.sped_up():
-        page.wait_for_url("**/builder#/t/*", timeout=ai_wait)
+        page.get_by_role("button", name="Keep this one").wait_for(timeout=ai_wait)
+    click(page, page.get_by_role("button", name="Keep this one"))
+    with tl.sped_up():
+        page.wait_for_url("**/builder#/t/*")
         t("overlay-headline").wait_for()
     palette = page.locator("select", has=page.locator("option", has_text="Preset palettes"))
     if palette.locator("option", has_text=f"Brand: {BRAND}").count():

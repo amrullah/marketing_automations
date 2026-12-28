@@ -121,8 +121,14 @@ DESIGN = {"design_name": "n", "html": "h", "css": "c", "settings": {}, "manifest
 
 
 def _brief(repo, tid, *models):
-    repo.create_request(template_id=tid, name=None, style="s", prompt="p")
-    return repo.add_candidates(tid, [{"model": m, "effort": "low"} for m in models])
+    repo.create_request(template_id=tid, name=None, style="s")
+    return _add_round(repo, tid, *models)
+
+
+def _add_round(repo, tid, *models, **over):
+    values = {"inputs": {}, "tags_used": [], "tags_removed": [], "free_text": "p", "request_text": "r", **over}
+    rnd = repo.add_round(tid, **values)
+    return repo.add_candidates(tid, rnd["id"], [{"model": m, "effort": "low"} for m in models])
 
 
 def test_templates_keep_choices_and_copies_carry_them(tmp_path):
@@ -179,3 +185,31 @@ def test_summary_counts_saved_comparisons_only(tmp_path):
     assert (got["a"]["compared"], got["a"]["kept"], got["a"]["failed"]) == (2, 1, 0)
     assert (got["a"]["cost"], got["a"]["up_to"], got["a"]["duration_ms"]) == (20, 1, 200)
     assert (got["b"]["compared"], got["b"]["kept"], got["b"]["failed"]) == (2, 1, 1)
+
+
+def test_rounds_are_numbered_per_brief_and_outlive_the_save(tmp_path):
+    repo, _ = _repos(tmp_path)
+    [first] = _brief(repo, "t", "a")
+    _brief(repo, "other", "a")
+    _add_round(repo, "t", "a", inputs={"mood": "calm"}, tags_used=["x"], tags_removed=["y"], free_text="q")
+    repo.finish(first, design=DESIGN, error=None, cost=0, duration_ms=1)
+    repo.set_kept("t", first)
+    repo.mark_saved("t")
+    rounds = repo.rounds("t")
+    assert [(r["number"], r["free_text"], r["request_text"]) for r in rounds] == [(1, "p", "r"), (2, "q", "r")]
+    assert (rounds[1]["inputs"], rounds[1]["tags_used"], rounds[1]["tags_removed"]) == ({"mood": "calm"}, ["x"], ["y"])
+    assert repo.candidate(first)["round_id"] == rounds[0]["id"]
+    repo.set_request_text(rounds[0]["id"], "other")  # what was sent is never rewritten
+    assert repo.round(rounds[0]["id"])["request_text"] == "r"
+
+
+def test_summary_compares_the_kept_drafts_round_only(tmp_path):
+    repo, _ = _repos(tmp_path)
+    one = _brief(repo, "t", "a", "b")
+    two = _add_round(repo, "t", "a", "c")
+    [lone] = _add_round(repo, "t", "a")
+    for cid in (*one, *two, lone):
+        repo.finish(cid, design=DESIGN, error=None, cost=10, duration_ms=1)
+    repo.set_kept("t", two[1])
+    repo.mark_saved("t")
+    assert {r["model_id"]: (r["compared"], r["kept"]) for r in repo.results()} == {"a": (1, 0), "c": (1, 1)}

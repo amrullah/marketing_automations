@@ -2,20 +2,19 @@ import { html, useState, useEffect } from "../vendor/htm-preact-standalone.modul
 import { get, post, request, costText, ApiError } from "./api.js";
 import { ReferencePicker } from "../references/picker.js";
 import { MakeCopy, BaseNote } from "./copy.js";
-import { ChoicePicker, BlockedModels } from "./choice.js";
+import { BriefForm } from "./brief-form.js";
+import { dropForm, emptyForm, loadForm, roundBody, saveForm, summary, withReference, worthKeeping } from "./brief.js";
 
 function NewTemplate({ meta, templates, onCreated }) {
-  const [method, setMethod] = useState("prompt");
-  const [style, setStyle] = useState("minimal_product");
-  const [name, setName] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [ref, setRef] = useState(null);
+  // What was entered but not sent is kept in this browser (ADR 0013 #8).
+  const [form, setFormState] = useState(() => ({ method: "prompt", name: "", ...(loadForm(meta, "new") || emptyForm(meta)) }));
   const [fromId, setFromId] = useState("");
-  const options = meta.ai_options.template_create;
-  const [choices, setChoices] = useState([options.default]);
-  const change = (i, c) => setChoices((l) => l.map((x, j) => (j === i ? c : x)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { method, name, ref } = form;
+  const setForm = (f) => { setFormState(f); if (worthKeeping(meta, f)) saveForm("new", f); else dropForm("new"); };
+  // Tags count only while starting from the reference they belong to.
+  const setMethod = (m) => m !== method && setForm({ ...withReference(meta, form, ref, m === "reference" ? undefined : []), method: m });
 
   async function create(e) {
     e.preventDefault();
@@ -29,8 +28,10 @@ function NewTemplate({ meta, templates, onCreated }) {
       } else {
         if (method === "reference" && !ref) throw new ApiError("Pick a reference, or upload a new image.");
         const brief = await post("/api/builder/templates/drafts", {
-          style, name, prompt, reference_id: method === "reference" ? ref.id : null, choices });
-        location.hash = `#/d/${brief.template_id}/new`;
+          ...roundBody(form), style: form.style, name, reference_id: method === "reference" ? ref.id : null });
+        saveForm(brief.template_id, form);  // with the dismissed findings, for the next rounds
+        dropForm("new");
+        location.hash = `#/d/${brief.template_id}`;
       }
     } catch (err) { setError(err.message + (err.detail?.violations ? "\n• " + err.detail.violations.join("\n• ") : "")); }
     finally { setBusy(false); }
@@ -42,47 +43,34 @@ function NewTemplate({ meta, templates, onCreated }) {
       ${[["prompt", "From a description"], ["reference", "From a reference ad"], ["existing", "From an existing template"]].map(([k, l]) =>
         html`<button type="button" class=${method === k ? "tab on" : "tab"} onClick=${() => setMethod(k)}>${l}</button>`)}
     </div>
-    ${method !== "existing" && html`<label>Style
-      <select value=${style} onChange=${(e) => setStyle(e.target.value)}>
-        ${meta.styles.map((s) => html`<option value=${s.id}>${s.label}</option>`)}
-      </select></label>`}
-    ${method === "reference" && html`<${ReferencePicker} chosen=${ref} onChoose=${setRef} />
-      <p class="hint" data-testid="ref-chosen">${ref ? html`Using “${ref.name}”.` : "Pick one, or upload a new image."} Used as inspiration for layout and mood, not copied exactly.</p>`}
-    ${method !== "existing" && html`<label>${method === "prompt" ? "Describe the design" : "Anything to add? (optional)"}
-      <textarea rows="3" value=${prompt} onInput=${(e) => setPrompt(e.target.value)}
-        placeholder="e.g. A calm, premium look with the product centred and a soft shadow"></textarea></label>`}
+    ${method !== "existing" && html`<${BriefForm} meta=${meta} form=${form} setForm=${setForm} referenceId=${method === "reference" ? ref?.id ?? null : null} fromReference=${method === "reference"}>
+      ${method === "reference" && html`<${ReferencePicker} chosen=${ref} onChoose=${(r) => setForm(withReference(meta, form, r))} />
+        <p class="hint" data-testid="ref-chosen">${ref ? html`Using “${ref.name}”.` : "Pick one, or upload a new image."} Used as inspiration for layout and mood, not copied exactly.</p>`}
+    <//>`}
     ${method === "existing" && html`<label>Template to copy
       <select value=${fromId} onChange=${(e) => setFromId(e.target.value)}>
         <option value="">Choose…</option>
         ${templates.map((t) => html`<option value=${t.id}>${t.name}</option>`)}
       </select></label>`}
-    ${method !== "existing" && html`<fieldset><legend>Models (up to three, compared side by side)</legend>
-      ${choices.map((c, i) => html`<div class="choice-row" data-testid="choice-row" key=${i}>
-        <${ChoicePicker} options=${options.models} value=${c} onChange=${(v) => change(i, v)} label=${`Draft ${i + 1}`} testid="choice" withImage=${method === "reference"} />
-        ${choices.length > 1 && html`<button type="button" class="link" data-testid="remove-choice" onClick=${() => setChoices((l) => l.filter((_, j) => j !== i))}>Remove</button>`}
-      </div>`)}
-      ${choices.length < 3 && html`<button type="button" class="link" data-testid="add-choice" onClick=${() => setChoices((l) => [...l, l[l.length - 1]])}>+ Compare with another model</button>`}
-      <${BlockedModels} options=${options.models} withImage=${method === "reference"} />
-    </fieldset>`}
-    <label>Name (optional)<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
+    <label>Name (optional)<input type="text" value=${name} onInput=${(e) => setForm({ ...form, name: e.target.value })} /></label>
     ${method !== "existing" && !meta.ai_configured && html`<p class="error">The AI isn't set up (no key for the chosen model's provider, see <a href="/models">Models and prices</a>), so new designs can't be created. Copying works.</p>`}
     <button disabled=${busy}>${busy ? "Starting…" : method === "existing" ? "Copy" : "Create first draft"}</button>
     ${error && html`<p class="error" role="alert">${error}</p>`}
   </form>`;
 }
 
-function Unfinished() {
+function Unfinished({ meta }) {
   const [briefs, setBriefs] = useState([]);
   const load = () => get("/api/builder/templates/drafts").then(setBriefs).catch(() => {});
   useEffect(() => { load(); }, []);
   if (!briefs.length) return null;
   const discard = async (b) => {
     if (!confirm("Discard this brief and its drafts? What they cost stays in the totals.")) return;
-    await request("DELETE", `/api/builder/templates/drafts/${b.template_id}`).catch(() => {}); load();
+    await request("DELETE", `/api/builder/templates/drafts/${b.template_id}`).catch(() => {}); dropForm(b.template_id); load();
   };
   return html`<section class="panel"><h2>Unfinished briefs</h2><table>
     ${briefs.map((b) => html`<tr data-testid="unfinished-row">
-      <td><a href=${`#/d/${b.template_id}`}>${b.name || b.prompt || "From a reference ad"}</a></td>
+      <td><a href=${`#/d/${b.template_id}`}>${b.name || summary(meta, b.rounds.at(-1)) || "From a reference ad"}</a></td>
       <td>${b.drafts.map((d) => `${d.model_label}: ${d.status === "ok" ? "ready" : d.status === "running" ? "designing" : "failed"}`).join(" · ")}</td>
       <td class="num">${costText(b, "total_cost")}</td>
       <td class="actions"><button class="link" onClick=${() => discard(b)}>Discard</button></td></tr>`)}
@@ -161,7 +149,7 @@ export function List({ meta, open }) {
     <h1>Template Builder <small>Create and tweak reusable templates. No code needed.</small></h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     <${NewTemplate} meta=${meta} templates=${bases} onCreated=${open} />
-    <${Unfinished} />
+    <${Unfinished} meta=${meta} />
     <section class="panel"><div class="row-head"><h2>Templates</h2>
       <label class="filebtn secondary">Import file<input type="file" accept=".zip" hidden onChange=${importFile} /></label></div>
       <table class="templates">

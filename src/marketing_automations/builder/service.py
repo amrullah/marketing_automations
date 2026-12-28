@@ -31,8 +31,10 @@ from ..design.colors import PRESET_PALETTES, preset
 from ..design.compiler import CompileInput, compile_document
 from ..design.completeness import add_message, missing_fields, still_missing
 from ..design.fields import CATALOG, STYLES, clamp_max_chars
+from ..design.guided import InvalidInput, check_inputs
 from ..design.models import CANVAS_SIZE, FieldSpec, Manifest, TemplateSettings
 from ..design.samples import sample_product
+from .request import build_request
 from .stress import StressResult, run_stress_test, sample_values
 
 AI_TIME_LIMIT = 600  # seconds; a template call is never resent by the SDK (ADR 0012 #3)
@@ -283,8 +285,10 @@ class BuilderService:
         hist = [m for m in history[-self.config.history_messages:] if m.get("role") in ("user", "assistant")]
         for attempt in (1, 2):  # one automatic retry, for broken rules or missing fields, costed like any call
             content: list[dict] = [image_block(img) for img in images]
-            content.append({"type": "text", "text": prompts.round_request_text(
-                style=style, request=request, current=current_view, violations=violations, missing=missing)})
+            text = (prompts.round_request_text(style=style, request=request, current=current_view,
+                                               violations=violations)
+                    if current else prompts.first_draft_text(request, violations, missing))
+            content.append({"type": "text", "text": text})
             try:
                 data, problems, cost = self._call(feature, template_id, revision_id,
                                                   hist + [{"role": "user", "content": content}],
@@ -347,24 +351,40 @@ class BuilderService:
             tpl = self.templates.get(tid)
         return self._outcome(tpl, rev, cand.notes, cost)
 
-    def check_brief(self, style: str, prompt: str, has_reference: bool) -> None:
+    def check_guided(self, style: str, inputs: dict[str, str | None]) -> dict[str, str]:
+        """The chosen inputs. Refuses an unknown style or option, or a main focus the style does not have."""
         if style not in STYLES:
             raise BuilderError(f"Unknown style '{style}'")
-        if not prompt.strip() and not has_reference:
-            raise BuilderError("Describe the design you want, or pick a reference image.")
+        try:
+            return check_inputs(inputs, style)
+        except InvalidInput as exc:
+            raise BuilderError(str(exc)) from exc
+
+    def check_brief(self, style: str, prompt: str, has_reference: bool,
+                    inputs: dict[str, str | None] | None = None) -> dict[str, str]:
+        chosen = self.check_guided(style, inputs or {})
+        if not prompt.strip() and not has_reference and not chosen:
+            raise BuilderError("Choose at least one option, describe the design you want, or pick a reference image.")
+        return chosen
 
     def first_draft(
-        self, *, template_id: str, style: str, name: str | None, prompt: str, images: list[bytes],
-        model: FeatureModel | None = None, spent: list | None = None,
+        self, *, template_id: str, style: str, name: str | None, images: list[bytes], prompt: str = "",
+        request: str | None = None, tone: str | None = None, model: FeatureModel | None = None,
+        spent: list | None = None,
     ) -> tuple[Candidate, int]:
-        """One model's design for a brief. Nothing is stored; its calls are logged against `template_id`."""
-        request = prompt.strip() or "Design a template inspired by the attached reference ad (layout, composition, mood). " \
-                                    "Treat it as inspiration, not something to copy exactly."
-        if prompt.strip() and images:
-            request += "\nThe attached image is a reference ad: use it as inspiration for layout, composition and mood."
-        return self._round(feature="template_create", template_id=template_id, revision_id=None, style=style,
-                           request=request, current=None, name=name or STYLES[style]["label"], images=images,
-                           history=[], model=model, spent=spent)
+        """One model's design for a brief. Nothing is stored; its calls are logged against `template_id`.
+
+        `request` is the text built for a round (ADR 0013 #2); without it, one is built from `prompt` alone. A `tone`
+        the owner chose is set whatever the AI returns (#4).
+        """
+        if request is None:
+            request = build_request(style=style, inputs={}, tags=[], free_text=prompt, has_reference=bool(images))
+        cand, cost = self._round(feature="template_create", template_id=template_id, revision_id=None, style=style,
+                                 request=request, current=None, name=name or STYLES[style]["label"], images=images,
+                                 history=[], model=model, spent=spent)
+        if tone:
+            cand.settings["tone"] = tone
+        return cand, cost
 
     # ---- editing with AI
     def edit(self, template_id: str, message: str, history: list[dict] | None = None, *, feature: str = "template_edit",

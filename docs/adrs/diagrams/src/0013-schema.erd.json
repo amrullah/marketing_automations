@@ -1,0 +1,247 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "ADR 0013: draft rounds",
+  "locale": "en",
+  "output": "0013-schema.html",
+  "quality_profile": "standard"
+ },
+ "layout": {
+  "mode": "grid",
+  "gapX": 130
+ },
+ "entities": [
+  {
+   "id": "template_draft_requests",
+   "label": "template_draft_requests",
+   "row": 0,
+   "col": 0,
+   "change": "modified",
+   "detail": "One row per brief. Its prompt moves to round one.",
+   "attributes": [
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "name",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "style",
+     "type": "TEXT"
+    },
+    {
+     "name": "prompt",
+     "type": "TEXT",
+     "change": "removed"
+    },
+    {
+     "name": "reference_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "reference_image_uri",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "reference_thumb_uri",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "kept_candidate_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "saved_at",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "discarded_at",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ]
+  },
+  {
+   "id": "template_draft_rounds",
+   "label": "template_draft_rounds",
+   "row": 0,
+   "col": 1,
+   "change": "added",
+   "detail": "One row per round: what the owner chose and the exact request text. Stays after the first save.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk",
+     "change": "added"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "template_draft_requests.template_id",
+     "change": "added"
+    },
+    {
+     "name": "number",
+     "type": "INTEGER",
+     "change": "added"
+    },
+    {
+     "name": "inputs",
+     "type": "TEXT (JSON)",
+     "change": "added"
+    },
+    {
+     "name": "tags_used",
+     "type": "TEXT (JSON)",
+     "change": "added"
+    },
+    {
+     "name": "tags_removed",
+     "type": "TEXT (JSON)",
+     "change": "added"
+    },
+    {
+     "name": "free_text",
+     "type": "TEXT",
+     "change": "added"
+    },
+    {
+     "name": "request_text",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "change": "added"
+    }
+   ]
+  },
+  {
+   "id": "template_draft_candidates",
+   "label": "template_draft_candidates",
+   "row": 0,
+   "col": 2,
+   "change": "modified",
+   "detail": "One row per model and effort, now pointing to its round.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "template_draft_requests.template_id"
+    },
+    {
+     "name": "round_id",
+     "type": "TEXT NULL",
+     "key": "fk",
+     "references": "template_draft_rounds.id",
+     "change": "added"
+    },
+    {
+     "name": "model_id",
+     "type": "TEXT"
+    },
+    {
+     "name": "effort",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "error",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "design_name",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "html",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "css",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "settings",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "manifest",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "note",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "cost_micro_usd",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cost_up_to",
+     "type": "INTEGER"
+    },
+    {
+     "name": "cost_estimated",
+     "type": "INTEGER"
+    },
+    {
+     "name": "duration_ms",
+     "type": "INTEGER NULL"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "round_req",
+   "from": "template_draft_rounds",
+   "to": "template_draft_requests",
+   "label": "rounds of",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  },
+  {
+   "id": "cand_round",
+   "from": "template_draft_candidates",
+   "to": "template_draft_rounds",
+   "label": "drafts in",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  },
+  {
+   "id": "cand_req",
+   "from": "template_draft_candidates",
+   "to": "template_draft_requests",
+   "label": "drafts for",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "unchanged"
+  }
+ ]
+}

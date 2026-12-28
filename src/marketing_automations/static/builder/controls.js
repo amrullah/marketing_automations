@@ -21,6 +21,7 @@ export function Controls({ meta, head, draft, onChange }) {
     const v = el.getAttribute("data-optional");
     return v || el.getAttribute("data-slot") || el.querySelector("[data-slot]")?.getAttribute("data-slot");
   }).filter(Boolean), [doc]);
+  const tones = meta.guided_inputs.find((i) => i.id === "tone").options;
   const hasLogo = !!doc.querySelector('[data-slot="logo"]');
   const hasProduct = manifest.fields.some((f) => f.key === "product_image");
   const fieldKind = (k) => meta.fields.find((f) => f.key === k);
@@ -47,6 +48,10 @@ export function Controls({ meta, head, draft, onChange }) {
   const maxChars = (k, v) => onChange(s, { now: true, extra: { max_chars: { [k]: v } } });
 
   return html`<div class="panel controls"><h3>Controls <small>instant, no AI</small></h3>
+    <details open><summary>Tone</summary>
+      <label>Background <select data-testid="ctl-tone" value=${s.tone || "follow"} onChange=${(e) => set(["tone"], e.target.value, { now: true })}>
+        ${tones.map((o) => html`<option value=${o.id} selected=${o.id === (s.tone || "follow")}>${o.label}</option>`)}</select></label>
+      <p class="hint">A fixed tone swaps the brand's background and text colours when needed. Check the brand's logo and colours in the preview: they stay the same.</p></details>
     <details open><summary>Fonts</summary>
       <label>Heading font <${FontSelect} meta=${meta} value=${s.default_fonts.heading} onChange=${(v) => set(["default_fonts", "heading"], v, { now: true })} /></label>
       <label>Body font <${FontSelect} meta=${meta} value=${s.default_fonts.body} onChange=${(v) => set(["default_fonts", "body"], v, { now: true })} /></label>

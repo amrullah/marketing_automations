@@ -96,6 +96,7 @@ def test_unfinished_brief_reopens(page, base, backend):
 
 def test_editor_pickers_and_costs(page, base, backend):
     start(page, base, (OPUS, "high"))
+    page.get_by_role("button", name="Keep this one").click()
     page.wait_for_url("**/builder#/t/*")
     expect(page.get_by_test_id("chat-model")).to_have_value(SONNET)
     expect(page.get_by_test_id("suggest-model")).to_have_value(OPUS)

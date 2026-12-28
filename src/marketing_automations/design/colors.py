@@ -65,6 +65,22 @@ class ColorSet:
     def css_vars(self) -> str:
         return "".join(f"--color-{r.replace('_', '-')}: {self.colors[r]};" for r in ALL_ROLES)
 
+    def with_tone(self, tone: str) -> "ColorSet":
+        """The same brand on a "dark" or "light" background (ADR 0013 #4). "follow" keeps the brand's own.
+
+        Swaps background and text when the brand has the opposite tone. What is derived from those two is worked out
+        again, also where the brand overrides it: its value was chosen for the other background.
+        """
+        background, text = self.colors["background"], self.colors["text"]
+        is_dark = luminance(background) < luminance(text)
+        if tone == "follow" or is_dark == (tone == "dark"):
+            return self
+        return ColorSet({**self.colors, "background": text, "text": background, **_supporting(text, background)})
+
+
+def _supporting(background: str, text: str) -> dict[str, str]:
+    return {"surface": mix(background, text, SURFACE_MIX), "muted_text": mix(text, background, MUTED_MIX)}
+
 
 def resolve(core: dict[str, str], overrides: dict[str, str] | None = None) -> ColorSet:
     """Derive the supporting roles from the core ones, then apply any brand overrides."""
@@ -83,8 +99,7 @@ def resolve(core: dict[str, str], overrides: dict[str, str] | None = None) -> Co
     out["on_primary"] = best_on(core["primary"], candidates)
     out["on_secondary"] = best_on(core["secondary"], candidates)
     out["on_accent"] = best_on(core["accent"], candidates)
-    out["surface"] = mix(core["background"], core["text"], SURFACE_MIX)
-    out["muted_text"] = mix(core["text"], core["background"], MUTED_MIX)
+    out.update(_supporting(core["background"], core["text"]))
     out.update(overrides)
     return ColorSet({r: out[r].upper() for r in ALL_ROLES})
 

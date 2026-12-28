@@ -1,4 +1,4 @@
-"""Briefs and their first drafts (ADR 0012 #1, #7). Rules live in builder.drafts."""
+"""Briefs, their rounds and first drafts (ADR 0012 #1, #7, ADR 0013 #5). Rules live in builder.drafts."""
 
 import json
 from contextlib import closing
@@ -7,6 +7,8 @@ from .database import Database
 from .templates import _now, new_id
 
 DESIGN_FIELDS = ("design_name", "html", "css", "settings", "manifest", "note")
+_CANDIDATES = ("SELECT c.*, r.number AS round FROM template_draft_candidates c"
+               " LEFT JOIN template_draft_rounds r ON r.id = c.round_id")
 _CLEARED = ", ".join(f"{f} = NULL" for f in DESIGN_FIELDS)
 
 
@@ -15,6 +17,10 @@ def _candidate(row) -> dict:
     for f in ("settings", "manifest"):
         out[f] = json.loads(out[f]) if out[f] else None
     return out
+
+
+def _round(row) -> dict:
+    return {**dict(row), **{f: json.loads(row[f]) for f in ("inputs", "tags_used", "tags_removed")}}
 
 
 class DraftRepository:
@@ -29,22 +35,47 @@ class DraftRepository:
         with closing(self._db.connect()) as conn, conn:
             conn.execute(sql, args)
 
-    def create_request(self, *, template_id: str, name: str | None, style: str, prompt: str,
+    def create_request(self, *, template_id: str, name: str | None, style: str,
                        reference_id: str | None = None, reference_image_uri: str | None = None,
                        reference_thumb_uri: str | None = None) -> None:
         self._write(
-            "INSERT INTO template_draft_requests (template_id, name, style, prompt, reference_id, reference_image_uri,"
-            " reference_thumb_uri, created_at) VALUES (?,?,?,?,?,?,?,?)",
-            (template_id, name, style, prompt, reference_id, reference_image_uri, reference_thumb_uri, _now()))
+            "INSERT INTO template_draft_requests (template_id, name, style, reference_id, reference_image_uri,"
+            " reference_thumb_uri, created_at) VALUES (?,?,?,?,?,?,?)",
+            (template_id, name, style, reference_id, reference_image_uri, reference_thumb_uri, _now()))
 
-    def add_candidates(self, template_id: str, choices: list[dict]) -> list[str]:
+    def add_round(self, template_id: str, *, inputs: dict, tags_used: list[str], tags_removed: list[str],
+                  free_text: str, request_text: str) -> dict:
+        """The brief's next round. It stays for good, as the record of what was asked."""
+        rid = new_id()
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO template_draft_rounds (id, template_id, number, inputs, tags_used, tags_removed, free_text,"
+                " request_text, created_at) SELECT ?, ?, COALESCE(MAX(number), 0) + 1, ?, ?, ?, ?, ?, ?"
+                " FROM template_draft_rounds WHERE template_id = ?",
+                (rid, template_id, json.dumps(inputs), json.dumps(tags_used), json.dumps(tags_removed), free_text,
+                 request_text, _now(), template_id))
+        return self.round(rid)
+
+    def round(self, round_id: str) -> dict:
+        return _round(self._all("SELECT * FROM template_draft_rounds WHERE id = ?", (round_id,))[0])
+
+    def rounds(self, template_id: str) -> list[dict]:
+        """Oldest first."""
+        return [_round(r) for r in self._all(
+            "SELECT * FROM template_draft_rounds WHERE template_id = ? ORDER BY number", (template_id,))]
+
+    def set_request_text(self, round_id: str, text: str) -> None:
+        self._write("UPDATE template_draft_rounds SET request_text = ? WHERE id = ? AND request_text IS NULL",
+                    (text, round_id))
+
+    def add_candidates(self, template_id: str, round_id: str, choices: list[dict]) -> list[str]:
         ids = [new_id() for _ in choices]
         now = _now()
         with closing(self._db.connect()) as conn, conn:
             conn.executemany(
-                "INSERT INTO template_draft_candidates (id, template_id, model_id, effort, status, created_at)"
-                " VALUES (?,?,?,?,'running',?)",
-                [(cid, template_id, c["model"], c["effort"], now) for cid, c in zip(ids, choices)])
+                "INSERT INTO template_draft_candidates (id, template_id, round_id, model_id, effort, status,"
+                " created_at) VALUES (?,?,?,?,?,'running',?)",
+                [(cid, template_id, round_id, c["model"], c["effort"], now) for cid, c in zip(ids, choices)])
         return ids
 
     def request(self, template_id: str) -> dict | None:
@@ -60,10 +91,10 @@ class DraftRepository:
 
     def candidates(self, template_id: str) -> list[dict]:
         return [_candidate(r) for r in self._all(
-            "SELECT * FROM template_draft_candidates WHERE template_id = ? ORDER BY rowid", (template_id,))]
+            f"{_CANDIDATES} WHERE c.template_id = ? ORDER BY c.rowid", (template_id,))]
 
     def candidate(self, candidate_id: str) -> dict | None:
-        rows = self._all("SELECT * FROM template_draft_candidates WHERE id = ?", (candidate_id,))
+        rows = self._all(f"{_CANDIDATES} WHERE c.id = ?", (candidate_id,))
         return _candidate(rows[0]) if rows else None
 
     def finish(self, candidate_id: str, *, design: dict | None, error: str | None, cost: int, duration_ms: int) -> None:
@@ -106,22 +137,24 @@ class DraftRepository:
                              " AND status = 'running'", (template_id,))
 
     def results(self) -> list[dict]:
-        """Per model and effort. A comparison is a saved brief with at least two successful drafts (#7)."""
+        """Per model and effort. A comparison is the round of the draft kept at the first save, if at least two of its
+        drafts were successful. Failed drafts count from every round (ADR 0013 #9)."""
         return [dict(r) for r in self._all(
-            "WITH comparisons AS (SELECT r.template_id, r.kept_candidate_id FROM template_draft_requests r"
-            "  JOIN template_draft_candidates c ON c.template_id = r.template_id"
-            "  WHERE r.saved_at IS NOT NULL AND c.status = 'ok' GROUP BY r.template_id HAVING COUNT(*) >= 2)"
+            "WITH comparisons AS (SELECT kept.round_id, r.kept_candidate_id FROM template_draft_requests r"
+            "  JOIN template_draft_candidates kept ON kept.id = r.kept_candidate_id"
+            "  JOIN template_draft_candidates c ON c.round_id = kept.round_id"
+            "  WHERE r.saved_at IS NOT NULL AND c.status = 'ok' GROUP BY kept.round_id HAVING COUNT(*) >= 2)"
             " SELECT c.model_id, c.effort,"
-            "  COUNT(CASE WHEN c.status = 'ok' THEN x.template_id END) AS compared,"
+            "  COUNT(CASE WHEN c.status = 'ok' THEN x.round_id END) AS compared,"
             "  COUNT(CASE WHEN c.id = x.kept_candidate_id THEN 1 END) AS kept,"
             "  COUNT(CASE WHEN c.status = 'failed' THEN 1 END) AS failed,"
-            "  CAST(ROUND(AVG(CASE WHEN c.status = 'ok' AND x.template_id IS NOT NULL THEN c.cost_micro_usd END))"
+            "  CAST(ROUND(AVG(CASE WHEN c.status = 'ok' AND x.round_id IS NOT NULL THEN c.cost_micro_usd END))"
             "   AS INTEGER) AS cost,"
-            "  MAX(CASE WHEN c.status = 'ok' AND x.template_id IS NOT NULL THEN c.cost_up_to ELSE 0 END) AS up_to,"
-            "  MAX(CASE WHEN c.status = 'ok' AND x.template_id IS NOT NULL THEN c.cost_estimated ELSE 0 END)"
+            "  MAX(CASE WHEN c.status = 'ok' AND x.round_id IS NOT NULL THEN c.cost_up_to ELSE 0 END) AS up_to,"
+            "  MAX(CASE WHEN c.status = 'ok' AND x.round_id IS NOT NULL THEN c.cost_estimated ELSE 0 END)"
             "   AS estimated,"
-            "  CAST(ROUND(AVG(CASE WHEN c.status = 'ok' AND x.template_id IS NOT NULL THEN c.duration_ms END))"
+            "  CAST(ROUND(AVG(CASE WHEN c.status = 'ok' AND x.round_id IS NOT NULL THEN c.duration_ms END))"
             "   AS INTEGER) AS duration_ms"
-            " FROM template_draft_candidates c LEFT JOIN comparisons x ON x.template_id = c.template_id"
+            " FROM template_draft_candidates c LEFT JOIN comparisons x ON x.round_id = c.round_id"
             " GROUP BY c.model_id, c.effort HAVING compared > 0 OR failed > 0 ORDER BY kept DESC, compared DESC,"
             "  c.model_id, c.effort")]

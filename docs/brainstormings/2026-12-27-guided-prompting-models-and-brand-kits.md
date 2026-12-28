@@ -35,6 +35,8 @@ As given by the user, lightly condensed:
 - "Lighting" matters for photos but much less for a layout. Whether it belongs is left to the spec.
 - Tagging and search of references was parked last cycle as scope creep. This cycle only uses tags
   as generation input; searching by tag is still parked.
+- **Input for the spec (added 2026-12-28):** [analysis of 20 sample prompts](../research/2026-12-28-sample-prompt-analysis.md),
+  with proposed inputs, wording that gives poor results, and guardrails. Nothing in it is decided.
 
 ### Model choice
 - The request mixed two kinds of model. Text models (Claude, DeepSeek, OpenAI) can write an editable
@@ -115,7 +117,7 @@ In build order, as set by the user.
 |---|------|------|---------|--------|------|
 | 1 | **Model price updates (including new models):** find price changes and prices for newly added models, show old versus new, user approves | Enhancement | Each new model needs a price before it can be used, so this comes before task 2 | S–M | [spec](../specs/model-catalogue-and-price-updates.md) |
 | 2 | **Model choice for template layouts:** choose a Claude, DeepSeek or OpenAI model per template, with cost visible and new providers easy to add | User story | The user expects better designs from a choice of models | L | [spec](../specs/template-model-choice.md) |
-| 3 | **Guided template prompting:** optional inputs such as mood and style; reference tags pre-fill them as removable chips; remove any and retry, keeping the earlier draft for comparison | User story | The main confirmed problem in template creation | M | _not yet_ |
+| 3 | **Guided template prompting:** optional inputs such as mood and style; reference tags pre-fill them as removable chips; remove any and retry, keeping the earlier draft for comparison | User story | The main confirmed problem in template creation | M | [spec](../specs/guided-template-prompting.md) |
 | 4 | **Alternative logo:** upload the client's own, or approve a generated white or dark version, for use when contrast is poor | Enhancement | Fixes logos that are hard to read, and works with today's single kit | S–M | _not yet_ |
 | 5 | **Several brand kits per client:** named kits with one default | Enhancement | Sub-brands, campaigns and trying out options all need it; must carry over the alternative logo from task 4 | M | _not yet_ |
 

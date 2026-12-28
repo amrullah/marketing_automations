@@ -46,8 +46,9 @@ def test_criterion_5_draft_cards_name_the_missing_fields(page, base):
     expect(page.get_by_test_id("draft-missing").first).to_contain_text("Missing: call to action")
 
 
-def test_criteria_8_and_9_auto_kept_draft_shows_notice_and_fills_the_chat(page, base, backend):
+def test_criteria_8_and_9_kept_draft_shows_notice_and_fills_the_chat(page, base, backend):
     start(page, base, OPUS)
+    page.get_by_role("button", name="Keep this one").click()
     note = page.get_by_test_id("missing-note")
     expect(note).to_contain_text("This design has no call to action. Ask the AI to add it:")
     note.get_by_role("button", name="Use this message").click()

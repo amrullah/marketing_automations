@@ -1,4 +1,7 @@
-"""First drafts as server jobs: one thread per chosen model (ADR 0012 #1, #2).
+"""First drafts as server jobs: one thread per chosen model (ADR 0012 #1, #2), in rounds (ADR 0013 #5, #6).
+
+A round holds what the owner chose and the exact text that was sent. A retry or an added model stays in its round and
+sends that text again; a new round sends the current form.
 
 A brief reserves the template ID. The template itself is created only when a draft is kept. This assumes one server
 process: drafts still running at start-up were cut off, and are marked failed.
@@ -15,12 +18,15 @@ from ..design.completeness import missing_fields
 from ..design.fields import STYLES
 from ..settings import Settings
 from ..storage.drafts import DraftRepository
+from ..storage.references import normalise_tag
 from ..storage.templates import Template, TemplateNotFound, TemplateRepository, new_id
+from .request import build_request, round_changes
 from .service import BuilderError, BuilderService, RoundRejected
+from .wording import check_wording
 
 log = logging.getLogger(__name__)
 
-MAX_DRAFTS = 3  # running or successful drafts of one brief
+MAX_DRAFTS = 3  # running or successful drafts of one round
 WORKERS = 6  # drafts designed at once, over all briefs
 INTERRUPTED = "This draft was interrupted by a restart of the tool. Try it again."
 
@@ -34,7 +40,7 @@ class DraftService:
                  templates: TemplateRepository, calls: CallLog, catalogue: Catalogue) -> None:
         self.settings, self.builder, self.repo = settings, builder, repo
         self.templates, self.calls, self.catalogue = templates, calls, catalogue
-        self._lock = threading.RLock()  # a finished draft and its auto-keep appear together; limits hold
+        self._lock = threading.RLock()  # limits hold, and a draft is not kept, saved or discarded halfway
         self._workers = threading.BoundedSemaphore(WORKERS)
         repo.fail_running(INTERRUPTED)
 
@@ -55,7 +61,7 @@ class DraftService:
         model = self.catalogue.repo.model(c["model_id"])
         style = self._request(c["template_id"])["style"]
         missing = missing_fields(c["html"], c["settings"], style) if c["html"] is not None else []
-        return {"id": c["id"], "model": c["model_id"], "model_label": model.label if model else c["model_id"],
+        return {"id": c["id"], "round": c["round"], "model": c["model_id"], "model_label": model.label if model else c["model_id"],
                 "effort": c["effort"], "status": c["status"], "error": c["error"], "note": c["note"],
                 "has_design": c["html"] is not None, "missing": missing, "duration_ms": c["duration_ms"],
                 **cost_fields("cost", Cost(c["cost_micro_usd"], c["cost_up_to"], c["cost_estimated"]))}
@@ -72,15 +78,22 @@ class DraftService:
     def view(self, template_id: str) -> dict:
         with self._lock:
             request = self._request(template_id)
-            thumb = request["reference_thumb_uri"]
+            thumb, rounds = request["reference_thumb_uri"], self.repo.rounds(template_id)
             return {
-                **{k: request[k] for k in ("template_id", "name", "style", "prompt", "created_at", "saved_at",
+                **{k: request[k] for k in ("template_id", "name", "style", "reference_id", "created_at", "saved_at",
                                            "kept_candidate_id")},
+                "prompt": rounds[-1]["free_text"],
+                "rounds": [self._round_view(r, before) for r, before in zip(rounds, [None, *rounds])],
                 "reference_url": self.settings.media_url(thumb) if thumb else None,
                 "has_template": self.templates.exists(template_id),
                 "drafts": [self._draft(c) for c in self.repo.candidates(template_id)],
                 **cost_fields("total_cost", self.calls.total_for_template(template_id)),
             }
+
+    @staticmethod
+    def _round_view(r: dict, before: dict | None) -> dict:
+        return {**{k: r[k] for k in ("number", "inputs", "tags_used", "tags_removed", "request_text", "created_at")},
+                "prompt": r["free_text"], "changes": round_changes(before, r) if before else []}
 
     def unfinished(self) -> list[dict]:
         return [self.view(tid) for tid in self.repo.unfinished()]
@@ -105,31 +118,81 @@ class DraftService:
             self.builder.check_choice("template_create", choice)
         return chosen, fm
 
-    def start(self, *, style: str, name: str | None, prompt: str, reference, choices: list[dict]) -> str:
+    @staticmethod
+    def _tags(tags: list[str], has_reference: bool) -> list[str]:
+        """Tags come from a reference, so without one there are none."""
+        return list(dict.fromkeys(t for t in map(normalise_tag, tags) if t)) if has_reference else []
+
+    def check(self, *, style: str, inputs: dict, tags: list[str], prompt: str, has_reference: bool) -> dict:
+        """What the AI would be asked, and the wording to point out. Stores nothing and calls no AI."""
+        chosen = self.builder.check_guided(style, inputs)
+        return {"request_text": build_request(style=style, inputs=chosen, tags=self._tags(tags, has_reference),
+                                              free_text=prompt, has_reference=has_reference),
+                "findings": check_wording(prompt)}
+
+    def _add_round(self, template_id: str, *, style: str, inputs: dict, tags_used: list[str], tags_removed: list[str],
+                   prompt: str, has_reference: bool) -> dict:
+        """`inputs` are checked. Stores the round with the text that all its drafts send."""
+        used, removed = self._tags(tags_used, has_reference), self._tags(tags_removed, has_reference)
+        text = build_request(style=style, inputs=inputs, tags=used, free_text=prompt, has_reference=has_reference)
+        return self.repo.add_round(template_id, inputs=inputs, tags_used=used, tags_removed=removed, free_text=prompt,
+                                   request_text=text)
+
+    def start(self, *, style: str, name: str | None, prompt: str, reference, choices: list[dict],
+              inputs: dict | None = None, tags_used: list[str] = (), tags_removed: list[str] = ()) -> str:
         """`reference` is a storage.references.ReferenceAd or None. No choices: the Settings default."""
-        self.builder.check_brief(style, prompt, reference is not None)
+        chosen = self.builder.check_brief(style, prompt, reference is not None, inputs)
         checked = [self._checked(c, reference is not None) for c in (choices or [None])]
         tid = new_id()
         with self._lock:
             self.repo.create_request(
-                template_id=tid, name=name, style=style, prompt=prompt,
+                template_id=tid, name=name, style=style,
                 reference_id=reference.id if reference else None,
                 reference_image_uri=reference.image_uri if reference else None,
                 reference_thumb_uri=reference.ai_uri if reference else None)
-            ids = self.repo.add_candidates(tid, [c for c, _ in checked])
+            rnd = self._add_round(tid, style=style, inputs=chosen, tags_used=tags_used, tags_removed=tags_removed,
+                                  prompt=prompt, has_reference=reference is not None)
+            ids = self.repo.add_candidates(tid, rnd["id"], [c for c, _ in checked])
         self._run(tid, ids, [fm for _, fm in checked])
         return tid
 
-    def add(self, template_id: str, choice: dict) -> dict:
-        """Retry, or try another model on the same brief."""
+    def _open(self, template_id: str) -> dict:
+        """The brief, if it still takes drafts."""
+        request = self._request(template_id)
+        if request["saved_at"]:
+            raise DraftConflict("The template has been saved, so no more drafts can be made for it.")
+        return request
+
+    def new_round(self, template_id: str, *, inputs: dict, tags_used: list[str], tags_removed: list[str], prompt: str,
+                  choices: list[dict]) -> None:
+        """Ask again with the current form. Earlier rounds, and drafts still running, are left alone."""
         with self._lock:
-            request = self._request(template_id)
-            if request["saved_at"]:
-                raise DraftConflict("The template has been saved, so no more drafts can be made for it.")
-            if sum(c["status"] in ("running", "ok") for c in self.repo.candidates(template_id)) >= MAX_DRAFTS:
-                raise DraftConflict(f"A brief can have {MAX_DRAFTS} drafts at most.")
+            request = self._open(template_id)
+            has_reference = bool(request["reference_thumb_uri"])
+            chosen = self.builder.check_brief(request["style"], prompt, has_reference, inputs)
+            checked = [self._checked(c, has_reference) for c in choices]
+            rnd = self._add_round(template_id, style=request["style"], inputs=chosen, tags_used=tags_used,
+                                  tags_removed=tags_removed, prompt=prompt, has_reference=has_reference)
+            ids = self.repo.add_candidates(template_id, rnd["id"], [c for c, _ in checked])
+        self._run(template_id, ids, [fm for _, fm in checked])
+
+    def add(self, template_id: str, choice: dict, number: int | None = None) -> dict:
+        """Retry, or try another model, within one round (the latest if none is named), with its stored request."""
+        with self._lock:
+            request = self._open(template_id)
+            rounds = self.repo.rounds(template_id)
+            rnd = rounds[-1] if number is None else next((r for r in rounds if r["number"] == number), None)
+            if rnd is None:
+                raise TemplateNotFound(f"{template_id}, round {number}")
+            if sum(c["status"] in ("running", "ok") for c in self.repo.candidates(template_id)
+                   if c["round_id"] == rnd["id"]) >= MAX_DRAFTS:
+                raise DraftConflict(f"A round can have {MAX_DRAFTS} drafts at most.")
             chosen, fm = self._checked(choice, bool(request["reference_thumb_uri"]))
-            [cid] = self.repo.add_candidates(template_id, [chosen])
+            if rnd["request_text"] is None:  # from before rounds stored their request (#9)
+                self.repo.set_request_text(rnd["id"], build_request(
+                    style=request["style"], inputs=rnd["inputs"], tags=rnd["tags_used"], free_text=rnd["free_text"],
+                    has_reference=bool(request["reference_thumb_uri"])))
+            [cid] = self.repo.add_candidates(template_id, rnd["id"], [chosen])
         self._run(template_id, [cid], [fm])
         return self._draft(self.repo.candidate(cid))
 
@@ -143,9 +206,10 @@ class DraftService:
             label = self.builder.model_label(fm.model)
             try:
                 request = self._request(template_id)
+                rnd = self.repo.round(self._candidate(template_id, candidate_id)["round_id"])
                 cand, _ = self.builder.first_draft(
-                    template_id=template_id, style=request["style"], name=request["name"], prompt=request["prompt"],
-                    images=self._images(request), model=fm, spent=spent)
+                    template_id=template_id, style=request["style"], name=request["name"], request=rnd["request_text"],
+                    tone=rnd["inputs"].get("tone"), images=self._images(request), model=fm, spent=spent)
                 design = {"design_name": cand.ai_name, "html": cand.html, "css": cand.css, "settings": cand.settings,
                           "manifest": cand.manifest, "note": cand.notes}
             except RoundRejected as exc:
@@ -166,13 +230,6 @@ class DraftService:
             if request is None or request["saved_at"]:  # discarded or saved while it ran: only its cost is kept
                 design = None
             self.repo.finish(candidate_id, design=design, error=error, cost=cost, duration_ms=duration)
-            if design is None or request["kept_candidate_id"]:
-                return
-            # A brief started with one choice keeps its first successful draft by itself (#2). The drafts it
-            # was started with share one time.
-            times = [c["created_at"] for c in self.repo.candidates(template_id)]
-            if times.count(times[0]) == 1:
-                self.keep(template_id, candidate_id)
 
     # ---- keeping, discarding
     def keep(self, template_id: str, candidate_id: str) -> None:

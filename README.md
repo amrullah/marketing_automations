@@ -41,7 +41,7 @@ The pages follow the order you work in:
 |---|---|
 | **Brand Kits** `/brands` | Set up a client from one of their images. Colours are extracted without AI. Pick fonts from a curated list, or ask AI to suggest one. Add a logo. |
 | **References** `/references` | Keep a shared library of ad references you scouted, to start templates from. |
-| **Template Builder** `/builder` | Have Claude draft a template from a reference or a description, then adjust it with controls, AI chat, or by dragging elements. A stress test checks that long text still fits before you publish. Make a **brand copy** when one client needs its own version. |
+| **Template Builder** `/builder` | Choose a mood, light, tone and more, and have the AI draft a template from a reference or a description. Compare models and rounds, keep the draft you like, then adjust it with controls, AI chat, or by dragging elements. A stress test checks that long text still fits before you publish. Make a **brand copy** when one client needs its own version. |
 | **Generate** `/` | Write the copy and add a product photo. See a live preview and instant word-count checks, optionally get an AI critique and apply its suggestions, then generate the PNG. |
 | **Settings** `/settings` | Word limits for the Generate checks, and snap and nudge distances for dragging in the builder. |
 
@@ -190,6 +190,8 @@ marketing_automations/
 | [0009](docs/adrs/0009-split-engine-package.md) | Split `engine/` into `rendering/` and `creatives/` |
 | [0010](docs/adrs/0010-image-cleanup.md) | Image cleanup: crop in the browser, background removal on the backend |
 | [0011](docs/adrs/0011-ai-model-catalogue.md) | AI model catalogue: providers, models and approved prices, edited in the UI |
+| [0012](docs/adrs/0012-template-model-choice.md) | Model choice for template layouts, with drafts side by side |
+| [0013](docs/adrs/0013-guided-template-prompting.md) | Guided template prompting: inputs, tags, wording check, rounds and tone |
 
 The matching specs are in [docs/specs/](docs/specs/).
 

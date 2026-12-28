@@ -66,12 +66,21 @@ field of the style, visible, and compose the layout around them. If the request 
 or "negative space", apply that to the background art, never to the fields. When changing an existing template, do as \
 the owner asks, including removing a field.
 
+# Rules for a first draft only (not for changes to an existing template)
+- The product slot (product_image) is only for the product. Never use it for a background, scene or texture picture.
+- Never use the text colour, var(--color-text), as a large background: on a dark brand it is light, so the design would \
+turn pale. For a design that must be dark or light on every brand, set `tone` and keep var(--color-background) behind it.
+- If the request names a real place, such as a terrace or a skyline, turn it into abstract shapes. Never imitate a photo.
+
 # Colour roles (brand-neutral)
 core: primary, secondary, accent, background, text. derived: on_primary, on_secondary, on_accent (readable text ON that colour),
 surface (slightly off background), muted_text. Put text on a primary/secondary/accent fill in the matching on_* colour.
 
 # Settings (controls the user can also change; return only what you want to change in settings_patch, as a JSON string)
 settings = {{
+  "tone": "follow"|"dark"|"light" (dark/light: the tool swaps the brand's background and text colours where needed, so the design is
+      always dark or always light; follow: as the brand is. If a first draft's request names no tone, you may choose one, e.g.
+      from a dark reference image. When changing a template, change it only if the owner asks for a darker or lighter design),
   "default_fonts": {{"heading": <font id>, "body": <font id>}},
   "slots": {{"<text field>": {{"font_role": "heading"|"body", "font_locked": bool, "locked_font_id": <font id>|null,
       "max_size": px, "min_size": px, "weight": 400|700, "align": "left"|"center"|"right", "letter_spacing": em,
@@ -143,6 +152,16 @@ def round_request_text(*, style: str, request: str, current: dict | None, violat
     if current:
         parts.append("Current template:\n" + json.dumps(current, indent=1))
     parts.append(f"Request: {request}")
+    return "\n\n".join(parts + _corrections(violations, missing))
+
+
+def first_draft_text(request: str, violations: list[str] | None = None, missing: list[str] | None = None) -> str:
+    """A first draft's text: the built request exactly as the owner can read it, and on a retry what went wrong."""
+    return "\n\n".join([request, *_corrections(violations, missing)])
+
+
+def _corrections(violations: list[str] | None, missing: list[str] | None) -> list[str]:
+    parts = []
     if violations:
         parts.append("Your previous answer broke the contract. Fix ALL of these and return the full html and css again:\n- "
                      + "\n- ".join(violations))
@@ -150,7 +169,7 @@ def round_request_text(*, style: str, request: str, current: dict | None, violat
         parts.append("Your previous answer left out or hid required fields of this style. Include every one of them, "
                      "visible, compose the layout around them and return the full html and css again:\n- "
                      + "\n- ".join(f"{CATALOG[k].label} ({k})" for k in missing))
-    return "\n\n".join(parts)
+    return parts
 
 
 SUGGEST_INSTRUCTION = (

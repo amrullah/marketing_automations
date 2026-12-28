@@ -6,6 +6,7 @@ import { DEFAULT_AIDS } from "./layout.js";
 import { MakeCopy, BaseNote } from "./copy.js";
 import { ChoicePicker } from "./choice.js";
 import { MissingNote } from "./missing.js";
+import { dropForm } from "./brief.js";
 
 const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version", copy: "Made as a brand copy", promote: "Promoted from a copy" };
 
@@ -138,7 +139,7 @@ export function Editor({ tid, meta, back }) {
     setFailedRev(null);
     const out = await run(() => post(`/api/builder/templates/${tid}/save`, { name, force })
       .catch((e) => { if (e.detail?.stress) setFailedRev(head.id); throw e; }));
-    if (out) setChecks(out.stress);
+    if (out) { setChecks(out.stress); dropForm(tid); }  // no more rounds after a save
   };
   const rename = async () => { const n = prompt("New name", t.name); if (n && n.trim()) await run(() => post(`/api/builder/templates/${tid}/rename`, { name: n })); };
   const duplicate = async () => {

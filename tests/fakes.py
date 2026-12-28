@@ -192,8 +192,19 @@ def wait_drafts(c, tid: str, timeout: float = 20) -> dict:
         time.sleep(0.02)
 
 
+def keep_single(c, brief: dict) -> dict:
+    """The brief, with its draft kept when there is only one and it succeeded: nothing is kept by itself (ADR 0013 #7)."""
+    if [d["status"] for d in brief["drafts"]] != ["ok"]:
+        return brief
+    tid = brief["template_id"]
+    r = c.post(f"{DRAFTS}/{tid}/candidates/{brief['drafts'][0]['id']}/keep")
+    assert r.status_code == 200, r.text
+    return c.get(f"{DRAFTS}/{tid}").json()
+
+
 def draft(c, *choices, **body) -> dict:
-    return wait_drafts(c, start_drafts(c, *choices, **body)["template_id"])
+    """A finished brief. A single draft is kept, so its template exists."""
+    return keep_single(c, wait_drafts(c, start_drafts(c, *choices, **body)["template_id"]))
 
 
 class Answer:
@@ -205,14 +216,14 @@ class Answer:
 
 
 def post_template(c, **data):
-    """One first draft, waited for and answered as `POST /templates` did before drafts became jobs (ADR 0012 #2).
+    """One first draft, waited for, kept, and answered as `POST /templates` did before drafts became jobs (ADR 0012 #2).
 
     201 with the new template; 422 with the draft's error; or the refusal to start it, as it came.
     """
     r = c.post(DRAFTS, json={"style": "minimal_product", **data})
     if r.status_code != 202:
         return r
-    brief = wait_drafts(c, r.json()["template_id"])
+    brief = keep_single(c, wait_drafts(c, r.json()["template_id"]))
     d = brief["drafts"][0]
     if d["status"] != "ok":
         return Answer(422, {"detail": d["error"]})
