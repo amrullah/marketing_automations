@@ -7,16 +7,17 @@ and its output is validated against the contract before it can become a revision
 import copy
 import json
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ..ai import prompts
-from ..ai.backend import AIBackend
-from ..ai.config import AIConfig
+from ..ai.backend import AIBackend, AIError
+from ..ai.config import AIConfig, FeatureModel
 from ..ai.images import check_image, image_block, save_reference, shrink
-from ..ai.priced import AINotConfigured, PricedAI
+from ..ai.priced import NOT_CONFIGURED, AINotConfigured, PricedAI
 from ..brand.resolve import BrandNotAvailable, load_brand
 from ..costs.calls import CallLog
 from ..costs.pricing import Cost, PriceSource
@@ -31,6 +32,8 @@ from ..design.fields import CATALOG, STYLES, clamp_max_chars
 from ..design.models import CANVAS_SIZE, FieldSpec, Manifest, TemplateSettings
 from ..design.samples import sample_product
 from .stress import StressResult, run_stress_test, sample_values
+
+AI_TIME_LIMIT = 600  # seconds; a template call is never resent by the SDK (ADR 0012 #3)
 
 
 log = logging.getLogger(__name__)
@@ -171,21 +174,90 @@ class BuilderService:
 
     # ---- AI plumbing
     def ai_configured(self) -> bool:
+        """Whether any model can be used, not only the default."""
+        if self.backend is None:
+            return False
+        check = getattr(self.backend, "configured", None)
+        any_usable = getattr(self.config, "any_usable", None)
+        if check is not None and any_usable is not None:
+            return any_usable(check)
         return PricedAI(self.calls, self.prices, self.backend, self.config).configured("template_create")
 
+    def model_label(self, model_id: str) -> str:
+        catalogue = getattr(self.config, "catalogue", None)  # plain AIConfig in scripts and small tests
+        model = catalogue.repo.model(model_id) if catalogue else None
+        return model.label if model else model_id
+
+    @contextmanager
+    def _naming(self, feature: str, model: FeatureModel | None):
+        """An AI failure says which model it came from (ADR 0012 #4)."""
+        try:
+            yield
+        except (AIError, RoundRejected) as exc:
+            exc.args = (f"{self.model_label((model or self.config.for_feature(feature)).model)}: {exc}",)
+            raise
+
+    # ---- the model and effort of each action (ADR 0012 #5)
+    def choice_for(self, template: Template, feature: str) -> tuple[dict, str | None]:
+        """(model and effort, note). A remembered model that can no longer be used gives the Settings default."""
+        default = self.config.current()[feature]
+        stored = template.ai_choices.get(feature)
+        if not stored:
+            return default, None
+        problem = self.config.problem(feature, stored)
+        if problem:
+            return default, f"{problem} The Settings default is selected instead."
+        return stored, None
+
+    def check_choice(self, feature: str, choice: dict) -> None:
+        if problem := self.config.problem(feature, choice):
+            raise BuilderError(problem)
+
+    def model_for(self, template_id: str, feature: str, model: str | None, effort: str | None) -> FeatureModel | None:
+        """The model of the next request of this action. A sent choice is checked and remembered."""
+        template = self.templates.get(template_id)
+        if model:
+            choice = {"model": model, "effort": effort}
+            self.check_choice(feature, choice)
+            self.templates.set_choice(template_id, feature, choice)
+        elif template.ai_choices.get(feature):
+            choice, _ = self.choice_for(template, feature)
+        else:
+            return None  # the Settings default, as for any feature
+        return self.config.for_choice(choice)
+
+    def check_can_send(self, feature: str, fm: FeatureModel, with_image: bool) -> None:
+        """What is known before a draft is started. Raises MissingPrice or BuilderError."""
+        self.prices.require(fm.model)
+        if fm.fallback:
+            self.prices.require(fm.fallback)
+        if self.backend is None:
+            raise BuilderError(NOT_CONFIGURED)
+        check = getattr(self.backend, "configured", None)  # only the app's own backend knows the providers' keys
+        if check is not None and not check(fm.provider_id):
+            raise BuilderError(self.config.problem(feature, {"model": fm.model, "effort": fm.effort}) or NOT_CONFIGURED)
+        if with_image and not fm.image_input:
+            raise BuilderError(f"The model “{fm.model}” cannot read images. Choose another model, or work without "
+                               "an image.")
+
     def _call(self, feature: str, template_id: str | None, revision_id: str | None, messages: list[dict],
-              schema: dict, validate) -> tuple[dict | None, list[str], int]:
+              schema: dict, validate, model: FeatureModel | None = None,
+              spent: list | None = None) -> tuple[dict | None, list[str], int]:
         """One priced, logged AI call. Returns (data, problems, cost_micro_usd)."""
         ai = PricedAI(self.calls, self.prices, self.backend, self.config)
         try:
             return ai.call(feature, messages, schema, validate, system=prompts.system_prompt(),
-                           template_id=template_id, revision_id=revision_id)
+                           template_id=template_id, revision_id=revision_id, model=model, time_limit=AI_TIME_LIMIT)
         except AINotConfigured as exc:
             raise BuilderError(str(exc)) from None
+        finally:  # a failed call costs money too, and a draft keeps its own total
+            if spent is not None and ai.last_call_id is not None:
+                spent.append(self.calls.cost_of(ai.last_call_id))
 
     def _round(
         self, *, feature: str, template_id: str, revision_id: str | None, style: str, request: str,
         current: Revision | None, name: str, images: list[bytes], history: list[dict],
+        model: FeatureModel | None = None, spent: list | None = None,
     ) -> tuple[Candidate, int]:
         previous = Manifest.model_validate(current.manifest) if current else None
         base_settings = current.settings if current else TemplateSettings().model_dump()
@@ -209,7 +281,7 @@ class BuilderService:
             content.append({"type": "text", "text": prompts.round_request_text(
                 style=style, request=request, current=current_view, violations=violations)})
             data, problems, cost = self._call(feature, template_id, revision_id, hist + [{"role": "user", "content": content}],
-                                              prompts.ROUND_SCHEMA, validate)
+                                              prompts.ROUND_SCHEMA, validate, model, spent)
             total += cost
             if not problems:
                 return captured["cand"], total
@@ -230,10 +302,7 @@ class BuilderService:
         if from_template_id:  # duplicate: no AI involved
             tpl, rev = self.templates.duplicate(from_template_id, name)
             return self._outcome(tpl, rev, "Duplicated. Make your changes with the controls or chat.", 0)
-        if style not in STYLES:
-            raise BuilderError(f"Unknown style '{style}'")
-        if not prompt.strip() and reference is None and library_reference is None:
-            raise BuilderError("Describe the design you want, or pick a reference image.")
+        self.check_brief(style, prompt, reference is not None or library_reference is not None)
         images = []
         if library_reference is not None:
             images.append(self.settings.media_path(library_reference.ai_uri).read_bytes())
@@ -241,13 +310,7 @@ class BuilderService:
             check_image(reference)  # raises InvalidImage
             images.append(shrink(reference))
         tid = new_id()
-        request = prompt.strip() or "Design a template inspired by the attached reference ad (layout, composition, mood). " \
-                                    "Treat it as inspiration, not something to copy exactly."
-        if prompt.strip() and (reference is not None or library_reference is not None):
-            request += "\nThe attached image is a reference ad: use it as inspiration for layout, composition and mood."
-        cand, cost = self._round(feature="template_create", template_id=tid, revision_id=None, style=style,
-                                 request=request, current=None, name=name or STYLES[style]["label"],
-                                 images=images, history=[])
+        cand, cost = self.first_draft(template_id=tid, style=style, name=name, prompt=prompt, images=images)
         final_name = (name or cand.ai_name or STYLES[style]["label"]).strip()
         tpl, rev = self.templates.create(template_id=tid, name=final_name, style=style, source="ai_create",
                                          html=cand.html, css=cand.css, settings=cand.settings,
@@ -261,20 +324,40 @@ class BuilderService:
             tpl = self.templates.get(tid)
         return self._outcome(tpl, rev, cand.notes, cost)
 
+    def check_brief(self, style: str, prompt: str, has_reference: bool) -> None:
+        if style not in STYLES:
+            raise BuilderError(f"Unknown style '{style}'")
+        if not prompt.strip() and not has_reference:
+            raise BuilderError("Describe the design you want, or pick a reference image.")
+
+    def first_draft(
+        self, *, template_id: str, style: str, name: str | None, prompt: str, images: list[bytes],
+        model: FeatureModel | None = None, spent: list | None = None,
+    ) -> tuple[Candidate, int]:
+        """One model's design for a brief. Nothing is stored; its calls are logged against `template_id`."""
+        request = prompt.strip() or "Design a template inspired by the attached reference ad (layout, composition, mood). " \
+                                    "Treat it as inspiration, not something to copy exactly."
+        if prompt.strip() and images:
+            request += "\nThe attached image is a reference ad: use it as inspiration for layout, composition and mood."
+        return self._round(feature="template_create", template_id=template_id, revision_id=None, style=style,
+                           request=request, current=None, name=name or STYLES[style]["label"], images=images,
+                           history=[], model=model, spent=spent)
+
     # ---- editing with AI
     def edit(self, template_id: str, message: str, history: list[dict] | None = None, *, feature: str = "template_edit",
-             source: str = "ai_edit") -> RoundOutcome:
+             source: str = "ai_edit", model: FeatureModel | None = None) -> RoundOutcome:
         if not message.strip():
             raise BuilderError("Type what you'd like to change.")
         tpl, head = self.templates.get(template_id), self.templates.head(template_id)
-        cand, cost = self._round(feature=feature, template_id=template_id, revision_id=head.id, style=tpl.style,
-                                 request=message, current=head, name=Manifest.model_validate(head.manifest).name,
-                                 images=[], history=history or [])
+        with self._naming(feature, model):
+            cand, cost = self._round(feature=feature, template_id=template_id, revision_id=head.id, style=tpl.style,
+                                     request=message, current=head, name=Manifest.model_validate(head.manifest).name,
+                                     images=[], history=history or [], model=model)
         rev = self.templates.add_revision(template_id, source=source, html=cand.html, css=cand.css,
                                           settings=cand.settings, manifest=cand.manifest, note=cand.notes or message)
         return self._outcome(self.templates.get(template_id), rev, cand.notes, cost)
 
-    def suggest(self, template_id: str) -> tuple[list[dict], int]:
+    def suggest(self, template_id: str, model: FeatureModel | None = None) -> tuple[list[dict], int]:
         """Critique the current design. Returns (suggestions, cost). Nothing changes until one is accepted."""
         tpl, head = self.templates.get(template_id), self.templates.head(template_id)
         png = self.render_head_png(template_id)
@@ -285,15 +368,17 @@ class BuilderService:
             {"type": "text", "text": f"Template style: {tpl.style}.\nCurrent template:\n{json.dumps(current, indent=1)}\n\n"
                                      + prompts.SUGGEST_INSTRUCTION},
         ]
-        data, problems, cost = self._call("template_suggest", template_id, head.id, [{"role": "user", "content": content}],
-                                   prompts.SUGGEST_SCHEMA, lambda d: [] if isinstance(d.get("suggestions"), list)
-                                   else ["suggestions must be a list"])
-        if problems:
-            raise RoundRejected("The AI's suggestions couldn't be used. Nothing was changed. Try again.", problems)
+        with self._naming("template_suggest", model):
+            data, problems, cost = self._call(
+                "template_suggest", template_id, head.id, [{"role": "user", "content": content}], prompts.SUGGEST_SCHEMA,
+                lambda d: [] if isinstance(d.get("suggestions"), list) else ["suggestions must be a list"], model)
+            if problems:
+                raise RoundRejected("The AI's suggestions couldn't be used. Nothing was changed. Try again.", problems)
         return data["suggestions"], cost
 
-    def accept_suggestion(self, template_id: str, change_request: str) -> RoundOutcome:
-        return self.edit(template_id, change_request, feature="template_edit", source="ai_suggest")
+    def accept_suggestion(self, template_id: str, change_request: str,
+                          model: FeatureModel | None = None) -> RoundOutcome:
+        return self.edit(template_id, change_request, feature="template_edit", source="ai_suggest", model=model)
 
     # ---- controls (no AI)
     def apply_controls(
@@ -326,11 +411,20 @@ class BuilderService:
     ) -> str:
         """Live preview document for a sandboxed iframe (assets embedded as data: URIs)."""
         head = self.templates.head(template_id)
+        return self.preview_design(head.html, head.css, head.settings if settings is None else settings, head.manifest,
+                                   palette=palette, brand_id=brand_id, mode=mode, values=values,
+                                   product_uri=product_uri, token=token)
+
+    def preview_design(
+        self, html: str, css: str, settings: dict, manifest: dict, *, palette: str | None = "light",
+        brand_id: str | None = None, mode: str = "long", values: dict[str, str] | None = None,
+        product_uri: str | None = None, token: str = "",
+    ) -> str:
         try:  # `settings` previews unsaved control changes before they are committed as a revision
-            tset = TemplateSettings.model_validate(settings if settings is not None else head.settings)
+            tset = TemplateSettings.model_validate(settings)
         except (ValidationError, KeyError, ValueError) as exc:
             raise BuilderError(f"Invalid setting: {exc}") from exc
-        manifest = Manifest.model_validate(head.manifest)
+        manifest = Manifest.model_validate(manifest)
         vals = {**sample_values(manifest, tset, mode), **(values or {})}
         work = self.settings.media_path(f"builder/samples")
         product = self.settings.media_path(product_uri) if product_uri else sample_product(manifest.product_image_mode, work)
@@ -345,7 +439,7 @@ class BuilderService:
                 raise BuilderError(f"Unknown palette '{palette}'")
             colors = preset(palette)
         return compile_document(CompileInput(
-            html=head.html, css=head.css, settings=tset, values=vals, colors=colors, product_image=product,
+            html=html, css=css, settings=tset, values=vals, colors=colors, product_image=product,
             logo=logo, brand_fonts=brand_fonts, asset_mode="data", report_token=token))
 
     def run_checks(self, template_id: str) -> tuple[StressResult, str]:

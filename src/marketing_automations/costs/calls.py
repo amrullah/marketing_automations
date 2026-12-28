@@ -88,6 +88,10 @@ class CallLog:
             call_id = cur.lastrowid
         return LoggedCall(call_id, now, feature, template_id, cost, status)
 
+    def cost_of(self, call_id: int) -> Cost:
+        with closing(self._db.connect()) as conn:
+            return _cost(conn.execute(f"SELECT {_TOTAL} FROM ai_calls WHERE id = ?", (call_id,)).fetchone())
+
     def total_for_creative(self, creative_id: str) -> Cost:
         with closing(self._db.connect()) as conn:
             row = conn.execute(

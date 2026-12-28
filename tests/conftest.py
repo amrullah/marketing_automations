@@ -68,7 +68,8 @@ def live_server(settings: Settings):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        app = create_app(settings, backend=FakeBackend(*answers), **app_options)
+        backend = app_options.pop("backend", None) or FakeBackend(*answers)
+        app = create_app(settings, backend=backend, **app_options)
         server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         threading.Thread(target=server.run, daemon=True).start()
         while not server.started:

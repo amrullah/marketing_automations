@@ -59,10 +59,11 @@ class PricedAI:
     def call(
         self, feature: str, messages: list[dict], schema: dict, validate: Callable[[dict], list[str]], *,
         system: str, template_id: str | None = None, revision_id: str | None = None, brand_id: str | None = None,
-        creative_id: str | None = None, creative_revision_id: str | None = None,
+        creative_id: str | None = None, creative_revision_id: str | None = None, model: FeatureModel | None = None,
+        time_limit: float | None = None,
     ) -> tuple[dict, list[str], Cost]:
         """Returns (data, problems, cost_micro_usd). Raises AIRefused/AIError when there is no usable answer."""
-        fm = self.config.for_feature(feature)
+        fm = model or self.config.for_feature(feature)
         self.prices.require(fm.model)  # raises MissingPrice
         if fm.fallback:
             self.prices.require(fm.fallback)
@@ -79,7 +80,7 @@ class PricedAI:
                      creative_id=creative_id, creative_revision_id=creative_revision_id)
         req = AIRequest(fm.model, fm.fallback, fm.effort, system, messages, schema,
                         min(self.config.max_tokens, fm.max_output_tokens or self.config.max_tokens),
-                        provider_id=fm.provider_id, strict_output=fm.strict_output)
+                        provider_id=fm.provider_id, strict_output=fm.strict_output, time_limit=time_limit)
         try:
             result = self.backend.complete(req)
         except AIError as exc:

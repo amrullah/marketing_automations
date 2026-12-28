@@ -17,7 +17,7 @@ import httpx
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect, sync_playwright
 
-from tests.fakes import FakeRemover, good_answer
+from tests.fakes import FakeRemover, good_answer, post_template
 
 RED = (150, 20, 20)
 
@@ -170,7 +170,7 @@ def test_product_photo_is_cleaned_and_shown_in_the_live_preview(live_server, set
 # 3. Template Builder: a sample is cleaned, and a second one of the same type replaces it in the preview.
 def test_builder_sample_is_cleaned_and_a_second_one_replaces_it(live_server, settings):
     base = live_server(good_answer(), removers=[FakeRemover()])
-    tid = httpx.post(base + "/api/builder/templates", data={"style": "minimal_product", "prompt": "x"}, timeout=60).json()["template"]["id"]
+    tid = post_template(httpx.Client(base_url=base, timeout=60), prompt="x").json()["template"]["id"]
     with browser_page() as page:
         page.goto(f"{base}/builder#/t/{tid}")
         seen = set()

@@ -1,6 +1,7 @@
 """Sends each call to its provider, through the adapter for the provider's API format (ADR 0011 #5)."""
 
 import os
+import threading
 
 import anthropic
 import openai
@@ -31,6 +32,7 @@ class ProviderBackends:
     def __init__(self, catalogue: Catalogue) -> None:
         self._catalogue = catalogue
         self._built: dict[str, tuple[tuple, AIBackend]] = {}
+        self._lock = threading.Lock()  # parallel drafts share the adapters
 
     def configured(self, provider_id: str) -> bool:
         provider = self._catalogue.repo.provider(provider_id)
@@ -42,7 +44,8 @@ class ProviderBackends:
             raise AINotConfigured(f"The AI is not set up: there is no key for {provider.label}. Put "
                                   f"{provider.api_key_env}=... in the .env file in the project folder and restart the app.")
         setup = (provider.api_format, provider.base_url, os.environ.get(provider.api_key_env))
-        cached = self._built.get(provider.id)
-        if cached is None or cached[0] != setup:
-            cached = self._built[provider.id] = (setup, build_backend(provider))
+        with self._lock:
+            cached = self._built.get(provider.id)
+            if cached is None or cached[0] != setup:
+                cached = self._built[provider.id] = (setup, build_backend(provider))
         return cached[1].complete(request)

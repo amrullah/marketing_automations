@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..ai.backend import AIError, AIRefused
 from ..ai.images import MAX_UPLOAD_BYTES, InvalidImage, check_image
@@ -16,6 +16,8 @@ from ..design import fonts
 from ..design.colors import PRESET_PALETTES
 from ..design.fields import CATALOG, STYLES
 from ..design.models import LOGO_CORNERS, POSITION_PRESETS
+from ..ai.features import TEMPLATE_FEATURES
+from ..builder.drafts import MAX_DRAFTS, DraftConflict, DraftService
 from ..builder.service import BuilderError, BuilderService, RoundRejected, StressFailed
 from ..costs.calls import CallLog
 from ..costs.pricing import MissingPrice, cost_fields
@@ -30,9 +32,29 @@ from ..storage.templates import CopyError, NothingToRedo, NothingToUndo, Revisio
 log = logging.getLogger(__name__)
 
 
-class ChatIn(BaseModel):
+class ChoiceIn(BaseModel):
+    """A model and effort. Without a model, the remembered choice or the Settings default is used."""
+
+    model: str | None = None
+    effort: str | None = None
+
+
+class ChatIn(ChoiceIn):
     message: str
     history: list[dict] = []
+
+
+class DraftChoice(BaseModel):
+    model: str
+    effort: str | None = None
+
+
+class BriefIn(BaseModel):
+    style: str = "minimal_product"
+    name: str | None = None
+    prompt: str = ""
+    reference_id: str | None = None
+    choices: list[DraftChoice] = Field([], max_length=MAX_DRAFTS)
 
 
 class ControlsIn(BaseModel):
@@ -67,7 +89,7 @@ def _tpl(t: Template, cost: int = 0, notes: dict | None = None) -> dict:
 
 def build_router(
     settings: Settings, templates: TemplateRepository, calls: CallLog, svc: BuilderService, brands: BrandRepository,
-    references: ReferenceRepository,
+    references: ReferenceRepository, drafts: DraftService,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/builder")
 
@@ -103,7 +125,7 @@ def build_router(
         except (BuilderError, InvalidImage, ImportError_) as exc:
             status, detail, trace = 422, str(exc), False
             err = exc
-        except (CopyError, NothingToUndo, NothingToRedo) as exc:
+        except (CopyError, NothingToUndo, NothingToRedo, DraftConflict) as exc:
             status, detail, trace = 409, str(exc), False
             err = exc
         except BrandNotAvailable as exc:
@@ -140,6 +162,9 @@ def build_router(
             "history": [_rev(x) for x in templates.history(tid)],
             "can_redo": templates.can_redo(tid),
             "calls": calls.for_template(tid),
+            "ai_choices": {f: {**choice, "note": note} for f in TEMPLATE_FEATURES
+                           for choice, note in [svc.choice_for(t, f)]},
+            "drafts": drafts.drafts(tid),
             "reference_url": settings.media_url(t.reference_thumb_uri) if t.reference_thumb_uri else None,
         }
 
@@ -154,6 +179,7 @@ def build_router(
                         "default_max": f.default_max} for k, f in CATALOG.items()],
             "positions": list(POSITION_PRESETS), "logo_corners": list(LOGO_CORNERS),
             "brands": [{"id": b.id, "name": b.name} for b in brands.list(status="active")],
+            "ai_options": svc.config.template_options(),
         }
 
     @r.get("/templates")
@@ -162,21 +188,62 @@ def build_router(
         return [tp(t, calls.total_for_template(t.id), notes.get(t.id)) for t in templates.list()]
 
     @r.post("/templates", status_code=201)
-    def create(
-        style: str = Form("minimal_product"), name: str | None = Form(None), prompt: str = Form(""),
-        from_template_id: str | None = Form(None), reference_id: str | None = Form(None),
-    ) -> dict:
-        """Start a template. A reference comes only from the library (ADR 0007): upload to /api/references first."""
-        ref = None
-        if reference_id and not from_template_id:
-            try:
-                ref = references.get(reference_id)
-            except ReferenceNotFound:
-                raise HTTPException(404, detail="Reference not found") from None
-            if ref.status == "retired":
-                raise HTTPException(409, detail="That reference is retired. Restore it to start a template from it.")
-        return guarded(lambda: _outcome(svc.create(style=style, name=name or None, prompt=prompt,
-                                                   from_template_id=from_template_id or None, library_reference=ref)))
+    def duplicate(from_template_id: str = Form(...), name: str | None = Form(None)) -> dict:
+        """Copy a template, with its model choices. New designs start at /templates/drafts."""
+        return guarded(lambda: _outcome(svc.create(style="", name=name or None, from_template_id=from_template_id)))
+
+    def library_reference(reference_id: str | None):
+        """A reference comes only from the library (ADR 0007): upload to /api/references first."""
+        if not reference_id:
+            return None
+        try:
+            ref = references.get(reference_id)
+        except ReferenceNotFound:
+            raise HTTPException(404, detail="Reference not found") from None
+        if ref.status == "retired":
+            raise HTTPException(409, detail="That reference is retired. Restore it to start a template from it.")
+        return ref
+
+    # ---- first drafts (ADR 0012 #2). Declared before /templates/{tid}, or "drafts" is read as a template ID.
+    @r.post("/templates/drafts", status_code=202)
+    def start_drafts(body: BriefIn) -> dict:
+        ref = library_reference(body.reference_id)
+        return guarded(lambda: drafts.view(drafts.start(
+            style=body.style, name=(body.name or "").strip() or None, prompt=body.prompt, reference=ref,
+            choices=[c.model_dump() for c in body.choices])))
+
+    @r.get("/templates/drafts")
+    def list_drafts() -> list[dict]:
+        return drafts.unfinished()
+
+    @r.get("/templates/drafts/{tid}")
+    def read_drafts(tid: str) -> dict:
+        return guarded(lambda: drafts.view(tid))
+
+    @r.post("/templates/drafts/{tid}/candidates", status_code=202)
+    def add_draft(tid: str, body: DraftChoice) -> dict:
+        return guarded(lambda: drafts.add(tid, body.model_dump()))
+
+    @r.post("/templates/drafts/{tid}/candidates/{cid}/preview", response_class=HTMLResponse)
+    def preview_draft(tid: str, cid: str, body: PreviewIn) -> HTMLResponse:
+        return HTMLResponse(guarded(lambda: drafts.preview(
+            tid, cid, palette=body.palette, brand_id=body.brand, mode=body.mode, values=body.values,
+            product_uri=body.product_uri, token=body.token)))
+
+    @r.post("/templates/drafts/{tid}/candidates/{cid}/keep")
+    def keep_draft(tid: str, cid: str) -> dict:
+        def run():
+            drafts.keep(tid, cid)
+            return _state(tid)
+        return guarded(run)
+
+    @r.delete("/templates/drafts/{tid}", status_code=204)
+    def discard_draft(tid: str) -> None:
+        guarded(lambda: drafts.discard(tid))
+
+    @r.get("/model-results")
+    def model_results() -> list[dict]:
+        return drafts.results()
 
     class CopyIn(BaseModel):
         brand_id: str
@@ -216,22 +283,25 @@ def build_router(
 
     @r.post("/templates/{tid}/chat")
     def chat(tid: str, body: ChatIn) -> dict:
-        return guarded(lambda: _outcome(svc.edit(tid, body.message, body.history)))
+        return guarded(lambda: _outcome(svc.edit(
+            tid, body.message, body.history, model=svc.model_for(tid, "template_edit", body.model, body.effort))))
 
     @r.post("/templates/{tid}/suggest")
-    def suggest(tid: str) -> dict:
+    def suggest(tid: str, body: ChoiceIn | None = None) -> dict:
         def run():
-            items, cost = svc.suggest(tid)
+            body_ = body or ChoiceIn()
+            items, cost = svc.suggest(tid, model=svc.model_for(tid, "template_suggest", body_.model, body_.effort))
             return {"suggestions": items, **cost_fields("round_cost", cost),
                     **cost_fields("total_cost", calls.total_for_template(tid))}
         return guarded(run)
 
-    class Accept(BaseModel):
+    class Accept(ChoiceIn):
         change_request: str
 
     @r.post("/templates/{tid}/accept")
     def accept(tid: str, body: Accept) -> dict:
-        return guarded(lambda: _outcome(svc.accept_suggestion(tid, body.change_request)))
+        return guarded(lambda: _outcome(svc.accept_suggestion(  # a design change, so the chat's choice (#5)
+            tid, body.change_request, model=svc.model_for(tid, "template_edit", body.model, body.effort))))
 
     @r.put("/templates/{tid}/controls")
     def controls(tid: str, body: ControlsIn) -> dict:
@@ -306,6 +376,7 @@ def build_router(
             except StressFailed as exc:
                 _, folder = None, f"builder/stress/{tid}"
                 raise HTTPException(422, detail={"message": str(exc), "stress": _stress(exc.result, folder)}) from exc
+            drafts.saved(tpl)
             return {"template": tp(tpl, calls.total_for_template(tid)),
                     "stress": _stress(result, f"builder/stress/{tid}")}
         return guarded(run)
@@ -336,7 +407,7 @@ def build_router(
     @r.get("/costs")
     def costs() -> dict:
         names = {t.id: t.name for t in templates.list()}
-        per_t = [{**row, "name": names.get(row["template_id"], "(never created)")} for row in calls.per_template()]
+        per_t = [{**row, "name": names.get(row["template_id"], "(unfinished brief)")} for row in calls.per_template()]
         bnames = {b.id: b.name for b in brands.list()}
         per_b = [{**row, "name": bnames.get(row["brand_id"], row["brand_id"])} for row in calls.per_brand()]
         return {"per_template": per_t, "per_brand": per_b, "per_month": calls.per_month()}

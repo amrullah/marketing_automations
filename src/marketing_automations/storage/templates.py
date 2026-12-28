@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .database import Database
@@ -61,6 +61,7 @@ class Template:
     base_template_id: str | None = None
     base_revision_id: str | None = None  # the base's published revision the copy was made from
     base_seen_revision_id: str | None = None  # the base's published revision the owner last saw
+    ai_choices: dict = field(default_factory=dict)  # {feature: {model, effort}} (ADR 0012 #5)
 
     @property
     def has_unpublished_changes(self) -> bool:
@@ -84,7 +85,8 @@ def _rev(row) -> Revision:
 
 
 def _tpl(row) -> Template:
-    return Template(**{k: row[k] for k in Template.__dataclass_fields__})
+    values = {k: row[k] for k in Template.__dataclass_fields__}
+    return Template(**{**values, "ai_choices": json.loads(values["ai_choices"] or "{}")})
 
 
 class TemplateRepository:
@@ -139,7 +141,7 @@ class TemplateRepository:
         note: str = "", template_id: str | None = None, status: str = "draft",
         reference_image_uri: str | None = None, reference_thumb_uri: str | None = None,
         reference_id: str | None = None, brand_id: str | None = None, base_template_id: str | None = None,
-        base_revision_id: str | None = None, base_seen_revision_id: str | None = None,
+        base_revision_id: str | None = None, base_seen_revision_id: str | None = None, ai_choices: dict | None = None,
     ) -> tuple[Template, Revision]:
         tid, rid, now = template_id or new_id(), new_id(), _now()
         self._check_source(source)
@@ -147,10 +149,11 @@ class TemplateRepository:
             conn.execute(
                 "INSERT INTO templates (id, name, style, status, head_revision_id, published_revision_id,"
                 " reference_image_uri, reference_thumb_uri, created_at, updated_at, reference_id, brand_id,"
-                " base_template_id, base_revision_id, base_seen_revision_id)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                " base_template_id, base_revision_id, base_seen_revision_id, ai_choices)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (tid, name, style, status, rid, None, reference_image_uri, reference_thumb_uri, now, now, reference_id,
-                 brand_id, base_template_id, base_revision_id, base_seen_revision_id),
+                 brand_id, base_template_id, base_revision_id, base_seen_revision_id,
+                 json.dumps(ai_choices) if ai_choices else None),
             )
             self._insert_revision(conn, rid, tid, None, source, html, css, settings, manifest, note, now)
         return self.get(tid), self.get_revision(rid)
@@ -234,7 +237,7 @@ class TemplateRepository:
             name=name or f"{src.name} (copy)", style=src.style, source="import", html=head.html, css=head.css,
             settings=head.settings, manifest=head.manifest, note=f"Duplicated from {src.name}",
             reference_image_uri=src.reference_image_uri, reference_thumb_uri=src.reference_thumb_uri,
-            reference_id=src.reference_id,
+            reference_id=src.reference_id, ai_choices=src.ai_choices,
         )
 
     # ---- brand copies (ADR 0008)
@@ -264,7 +267,7 @@ class TemplateRepository:
             manifest=pub.manifest, note=f"Copy of {base.name} for {brand['name']}",
             reference_image_uri=base.reference_image_uri, reference_thumb_uri=base.reference_thumb_uri,
             reference_id=base.reference_id, brand_id=brand_id, base_template_id=base_id,
-            base_revision_id=pub.id, base_seen_revision_id=pub.id,
+            base_revision_id=pub.id, base_seen_revision_id=pub.id, ai_choices=base.ai_choices,
         )
         return tpl
 
@@ -284,7 +287,7 @@ class TemplateRepository:
             name=name.strip(), style=src.style, source="promote", html=pub.html, css=pub.css, settings=pub.settings,
             manifest=pub.manifest, note=f"Promoted from {src.name} ({brand['name'] if brand else src.brand_id})",
             reference_image_uri=src.reference_image_uri, reference_thumb_uri=src.reference_thumb_uri,
-            reference_id=src.reference_id,
+            reference_id=src.reference_id, ai_choices=src.ai_choices,
         )
         return tpl
 
@@ -321,6 +324,12 @@ class TemplateRepository:
         active = [t for t in self.list(status="active") if t.published_revision_id]
         copies = [t for t in active if show_copies and t.brand_id == brand_id]
         return copies + [t for t in active if not t.brand_id]
+
+    def set_choice(self, template_id: str, feature: str, choice: dict) -> None:
+        """Remember an action's model and effort. Not a change to the design; updated_at is left alone."""
+        choices = {**self.get(template_id).ai_choices, feature: choice}
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute("UPDATE templates SET ai_choices = ? WHERE id = ?", (json.dumps(choices), template_id))
 
     def set_reference(self, template_id: str, image_uri: str, thumb_uri: str) -> None:
         with closing(self._db.connect()) as conn, conn:

@@ -1,5 +1,7 @@
 """Built-in sample content: product images (generated deterministically with Pillow) and text values."""
 
+import os
+import uuid
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -33,8 +35,10 @@ def sample_product(mode: str, dest_dir: Path) -> Path:
         raise ValueError(f"Unknown product image mode {mode!r}")
     dest_dir.mkdir(parents=True, exist_ok=True)
     path = dest_dir / f"sample_{mode}.png"
-    if not path.exists():
-        (_cutout() if mode == "cutout" else _photo()).save(path, "PNG")
+    if not path.exists():  # written aside and moved, so a parallel draft never reads half a file
+        part = dest_dir / f".sample_{mode}-{uuid.uuid4().hex}.png"
+        (_cutout() if mode == "cutout" else _photo()).save(part, "PNG")
+        os.replace(part, path)
     return path
 
 

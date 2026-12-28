@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from marketing_automations.ai.backend import NO_CREDENTIALS_MESSAGE, AIError, AIRequest, AnthropicBackend
 from marketing_automations.api import app as app_module
 from marketing_automations.api.app import create_app, get_app
+from tests.fakes import DRAFTS
 
 
 @pytest.fixture
@@ -28,7 +29,7 @@ def test_missing_credentials_is_a_readable_error_not_a_crash(no_credentials):
 def test_no_credentials_means_ai_not_configured(no_credentials, settings):
     c = TestClient(create_app(settings))
     assert c.get("/api/builder/meta").json()["ai_configured"] is False
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
+    r = c.post(DRAFTS, json={"style": "minimal_product", "prompt": "x"})
     assert r.status_code == 422 and "ANTHROPIC_API_KEY" in r.json()["detail"]
 
 

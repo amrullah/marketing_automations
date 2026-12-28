@@ -114,7 +114,7 @@ In build order, as set by the user.
 | # | Task | Type (use case / user story / enhancement) | Why now | Effort | Spec |
 |---|------|------|---------|--------|------|
 | 1 | **Model price updates (including new models):** find price changes and prices for newly added models, show old versus new, user approves | Enhancement | Each new model needs a price before it can be used, so this comes before task 2 | S–M | [spec](../specs/model-catalogue-and-price-updates.md) |
-| 2 | **Model choice for template layouts:** choose a Claude, DeepSeek or OpenAI model per template, with cost visible and new providers easy to add | User story | The user expects better designs from a choice of models | L | _not yet_ |
+| 2 | **Model choice for template layouts:** choose a Claude, DeepSeek or OpenAI model per template, with cost visible and new providers easy to add | User story | The user expects better designs from a choice of models | L | [spec](../specs/template-model-choice.md) |
 | 3 | **Guided template prompting:** optional inputs such as mood and style; reference tags pre-fill them as removable chips; remove any and retry, keeping the earlier draft for comparison | User story | The main confirmed problem in template creation | M | _not yet_ |
 | 4 | **Alternative logo:** upload the client's own, or approve a generated white or dark version, for use when contrast is poor | Enhancement | Fixes logos that are hard to read, and works with today's single kit | S–M | _not yet_ |
 | 5 | **Several brand kits per client:** named kits with one default | Enhancement | Sub-brands, campaigns and trying out options all need it; must carry over the alternative logo from task 4 | M | _not yet_ |

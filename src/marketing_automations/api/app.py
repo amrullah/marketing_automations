@@ -13,6 +13,7 @@ from ..ai.providers import ProviderBackends
 from ..catalogue.price_lists import PriceLists, PublicPriceLists
 from ..catalogue.service import Catalogue
 from ..costs.calls import CallLog
+from ..builder.drafts import DraftService
 from ..builder.service import BuilderService
 from ..creatives.service import CreativeService
 from ..storage.app_settings import AppSettingsRepository
@@ -41,6 +42,7 @@ from ..brand.brand_io import ensure_brand_seeds
 from ..storage.brands import BrandRepository
 from ..storage.database import Database
 from ..storage.db import RunRecord, RunRepository
+from ..storage.drafts import DraftRepository
 from ..storage.references import ReferenceRepository
 from ..builder.template_io import ensure_seed
 from ..storage.templates import TemplateRepository
@@ -99,12 +101,14 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     builder = BuilderService(settings, templates, calls, catalogue, backend, features, brands=brand_repo)
     brand_svc = BrandService(settings, brand_repo, templates, calls, catalogue, backend, features)
 
+    drafts = DraftService(settings, builder, DraftRepository(db), templates, calls, catalogue)
+
     app = FastAPI(title="Creative Generator")
     app.state.settings, app.state.db, app.state.templates = settings, db, templates
     app.state.builder, app.state.brands = builder, brand_repo
     app.include_router(build_catalogue_router(catalogue))
     app.include_router(build_ai_features_router(features))
-    app.include_router(build_router(settings, templates, calls, builder, brand_repo, reference_repo))
+    app.include_router(build_router(settings, templates, calls, builder, brand_repo, reference_repo, drafts))
     app.include_router(build_references_router(settings, reference_repo))
     app.include_router(build_images_router([LocalRemover(), NobgRemover()] if removers is None else removers))
     creative_repo = CreativeRepository(db)

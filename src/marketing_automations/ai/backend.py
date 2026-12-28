@@ -52,6 +52,7 @@ class AIRequest:
     max_tokens: int
     provider_id: str = "anthropic"
     strict_output: bool = True  # False: the model does not enforce `schema`, so it is described in the prompt
+    time_limit: float | None = None  # seconds without an answer; set: the SDK never resends (ADR 0012 #3)
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,13 @@ class AIResult:
     stop_reason: str | None = None
     error: str | None = None  # why data is None
     not_json: bool = False  # the model answered, but not with a JSON object
+
+
+def limited(client, request: AIRequest):
+    """The client for this request. A time-limited one is sent once, so nothing is paid for twice unnoticed."""
+    if request.time_limit is None:
+        return client
+    return client.with_options(timeout=request.time_limit, max_retries=0)
 
 
 class AIBackend(Protocol):
@@ -145,7 +153,7 @@ class AnthropicBackend:
         if request.fallback_model:
             options |= {"betas": [FALLBACK_BETA], "fallbacks": [{"model": request.fallback_model}]}
         try:
-            with self.client.beta.messages.stream(
+            with limited(self.client, request).beta.messages.stream(
                 model=request.model,
                 max_tokens=request.max_tokens,
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],

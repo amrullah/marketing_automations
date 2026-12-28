@@ -4,10 +4,11 @@ import { Controls } from "./controls.js";
 import { Preview } from "./preview.js";
 import { DEFAULT_AIDS } from "./layout.js";
 import { MakeCopy, BaseNote } from "./copy.js";
+import { ChoicePicker } from "./choice.js";
 
 const SOURCE = { ai_create: "AI first draft", ai_edit: "AI edit", ai_suggest: "Accepted suggestion", controls: "Controls", drag: "Moved or resized", import: "Imported", seed: "Starting version", copy: "Made as a brand copy", promote: "Promoted from a copy" };
 
-function Chat({ tid, busy, run, log, setLog, lastCost }) {
+function Chat({ tid, busy, run, log, setLog, picker, sent }) {
   const [text, setText] = useState("");
   const send = async (e) => {
     e.preventDefault();
@@ -15,10 +16,11 @@ function Chat({ tid, busy, run, log, setLog, lastCost }) {
     setText("");
     const history = log.map((m) => ({ role: m.role, content: m.text }));
     setLog((l) => [...l, { role: "user", text: message }]);
-    const out = await run(() => post(`/api/builder/templates/${tid}/chat`, { message, history }));
+    const out = await run(() => post(`/api/builder/templates/${tid}/chat`, { message, history, ...sent }));
     if (out) setLog((l) => [...l, { role: "assistant", text: out.notes || "Done.", cost: costText(out, "round_cost") }]);
   };
   return html`<div class="panel"><h3>Ask the AI for changes</h3>
+    ${picker}
     <div class="chatlog">${log.length === 0 && html`<p class="hint">For anything the controls don't cover, e.g. “add a soft shadow under the product” or “make it feel more premium”.</p>`}
       ${log.map((m) => html`<div class=${`msg ${m.role}`}>${m.text}${m.cost != null && html`<small> · ${m.cost}</small>`}</div>`)}</div>
     <form class="chatform" onSubmit=${send}>
@@ -26,15 +28,16 @@ function Chat({ tid, busy, run, log, setLog, lastCost }) {
       <button disabled=${busy || !text.trim()}>Send</button></form></div>`;
 }
 
-function Suggestions({ tid, busy, run, onAccepted, setLog }) {
+function Suggestions({ tid, busy, run, onAccepted, setLog, picker, sent, chatSent }) {
   const [items, setItems] = useState(null);
-  const ask = async () => { const out = await run(() => post(`/api/builder/templates/${tid}/suggest`)); if (out) setItems(out.suggestions); };
+  const ask = async () => { const out = await run(() => post(`/api/builder/templates/${tid}/suggest`, sent)); if (out) setItems(out.suggestions); };
   const accept = async (s, i) => {
-    const out = await run(() => post(`/api/builder/templates/${tid}/accept`, { change_request: s.change_request }));
+    const out = await run(() => post(`/api/builder/templates/${tid}/accept`, { change_request: s.change_request, ...chatSent }));
     if (out) { setItems((l) => l.filter((_, j) => j !== i)); setLog((l) => [...l, { role: "assistant", text: `Applied “${s.title}”. ${out.notes}`, cost: costText(out, "round_cost") }]); onAccepted(); }
   };
   return html`<div class="panel"><div class="row-head"><h3>Suggest improvements</h3>
       <button class="secondary" disabled=${busy} onClick=${ask}>Ask the AI to critique</button></div>
+    ${picker}
     ${items && items.length === 0 && html`<p class="hint">No more suggestions.</p>`}
     ${(items || []).map((s, i) => html`<div class="suggestion"><strong>${s.title}</strong><p>${s.why}</p>
       <button disabled=${busy} onClick=${() => accept(s, i)}>Accept</button>
@@ -62,11 +65,24 @@ export function Editor({ tid, meta, back }) {
   const [lastCost, setLastCost] = useState(null);
   const [aids, setAids] = useState(DEFAULT_AIDS);
   const [copying, setCopying] = useState(false);
+  const [picked, setPicked] = useState({});      // model choices changed here and sent with the next request
   useEffect(() => { get("/api/settings/layout-aids").then(setAids).catch(() => {}); }, []);
 
   const apply = (s) => { setSt(s); setDraft(s.head.settings); setName(s.template.name); };
   const reload = () => get(`/api/builder/templates/${tid}`).then(apply).catch((e) => setError(e.message));
   useEffect(() => { reload(); }, [tid]);
+
+  // An AI action. A failed one may have cost money: its cost is read from the call log (ADR 0012 #6).
+  const runAI = async (fn) => {
+    const seen = Math.max(0, ...(st?.calls || []).map((c) => c.id));
+    const out = await run(fn);
+    if (!out) {
+      const now = await get(`/api/builder/templates/${tid}`).catch(() => null);
+      const call = now?.calls.at(-1);
+      if (call && call.id > seen) setLastCost(costText(call));
+    }
+    return out;
+  };
 
   // Runs a call, shows a spinner and a plain message on failure; returns the result or null.
   const run = async (fn) => {
@@ -129,6 +145,12 @@ export function Editor({ tid, meta, back }) {
   };
 
   const isCopy = t.kind === "copy";
+  const picker = (feature, label, testid) => {
+    const stored = st.ai_choices[feature];
+    return html`<${ChoicePicker} options=${meta.ai_options[feature].models} value=${picked[feature] || stored} label=${label} testid=${testid}
+      disabled=${busy} onChange=${(v) => setPicked((p) => ({ ...p, [feature]: v }))} />
+      ${!picked[feature] && stored.note && html`<p class="warn" data-testid="choice-note">${stored.note}</p>`}`;
+  };
   const promote = async () => {
     const n = prompt("Name for the new shared template", t.name.replace(/ – .*$/, "")); if (!n || !n.trim()) return;
     try { const o = await post(`/api/builder/templates/${tid}/promote`, { name: n }); location.hash = `#/t/${o.template.id}`; } catch (e) { setError(e.message); }
@@ -147,16 +169,19 @@ export function Editor({ tid, meta, back }) {
             ${t.status === "active" && html`<button class="secondary" data-testid="make-copy" onClick=${() => setCopying(true)}>Make a copy for a brand</button>`}`}
         <a class="btnlink" href=${`/api/builder/templates/${tid}/export`}>Export</a>
       </div>
-      <div class="cost" title="Calculated from your approved prices on the Models and prices screen">AI cost for this template: <strong>${costText(t)}</strong>${lastCost != null && html` · last round ${lastCost}`}</div>
+      <div class="cost" title="Calculated from your approved prices on the Models and prices screen">AI cost for this template: <strong>${costText(t)}</strong>${lastCost != null && html` · <span data-testid="last-cost">last round ${lastCost}</span>`}
+        ${st.drafts.length > 0 && html` · <a href=${`#/d/${tid}`} data-testid="other-drafts">Drafts from this brief</a>`}</div>
     </header>
     ${copying && html`<${MakeCopy} base=${t} brands=${meta.brands} onDone=${(id) => { setCopying(false); location.hash = `#/t/${id}`; }} onCancel=${() => setCopying(false)} />`}
     ${error && html`<p class="error" role="alert">${error}</p>`}
-    ${busy && html`<p class="busy">Working… AI rounds can take up to a minute.</p>`}
+    ${busy && html`<p class="busy">Working… AI rounds can take a few minutes.</p>`}
 
     <div class="cols">
       <div class="left">
-        <${Chat} tid=${tid} busy=${busy} run=${run} log=${log} setLog=${setLog} lastCost=${lastCost} />
-        <${Suggestions} tid=${tid} busy=${busy} run=${run} onAccepted=${() => {}} setLog=${setLog} />
+        <${Chat} tid=${tid} busy=${busy} run=${runAI} log=${log} setLog=${setLog} sent=${picked.template_edit}
+          picker=${picker("template_edit", "Chat changes", "chat")} />
+        <${Suggestions} tid=${tid} busy=${busy} run=${runAI} onAccepted=${() => {}} setLog=${setLog} sent=${picked.template_suggest}
+          chatSent=${picked.template_edit} picker=${picker("template_suggest", "Suggest improvements", "suggest")} />
         <${Controls} meta=${meta} head=${head} draft=${draft} onChange=${onControl} />
         <div class="panel"><h3>History</h3>
           <button class="secondary" data-testid="undo-button" disabled=${busy || !head.parent_id} onClick=${() => run(() => post(`/api/builder/templates/${tid}/undo`))}>Undo</button>

@@ -1,0 +1,97 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "ADR 0012: package interaction changes",
+  "locale": "en",
+  "output": "0012-packages.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "api",
+   "sublabel": "Draft + result routes",
+   "change": "modified"
+  },
+  {
+   "id": "builder",
+   "type": "backend",
+   "label": "builder",
+   "sublabel": "Runs draft jobs",
+   "change": "modified"
+  },
+  {
+   "id": "ai",
+   "type": "backend",
+   "label": "ai",
+   "sublabel": "PricedAI + adapters",
+   "change": "modified"
+  },
+  {
+   "id": "catalogue",
+   "type": "backend",
+   "label": "catalogue",
+   "sublabel": "Models and prices",
+   "change": "unchanged"
+  },
+  {
+   "id": "storage",
+   "type": "database",
+   "label": "storage",
+   "sublabel": "SQLite",
+   "change": "modified"
+  },
+  {
+   "id": "providers",
+   "type": "external",
+   "label": "AI providers",
+   "sublabel": "Claude, OpenAI, DeepSeek",
+   "change": "unchanged"
+  }
+ ],
+ "connections": [
+  {
+   "id": "api_builder",
+   "from": "api",
+   "to": "builder",
+   "label": "Start, poll, keep",
+   "change": "modified"
+  },
+  {
+   "id": "builder_ai",
+   "from": "builder",
+   "to": "ai",
+   "label": "Chosen model",
+   "change": "modified",
+   "variant": "emphasis",
+   "detail": "Each call passes the model and effort chosen for that action, instead of the Settings default."
+  },
+  {
+   "id": "builder_storage",
+   "from": "builder",
+   "to": "storage",
+   "label": "Draft tables",
+   "change": "modified"
+  },
+  {
+   "id": "ai_catalogue",
+   "from": "ai",
+   "to": "catalogue",
+   "label": "Options + price",
+   "change": "modified"
+  },
+  {
+   "id": "ai_providers",
+   "from": "ai",
+   "to": "providers",
+   "label": "10 min, no resend",
+   "change": "modified",
+   "detail": "Template actions only. OpenAI and DeepSeek are no longer locked."
+  }
+ ]
+}

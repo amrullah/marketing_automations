@@ -1,0 +1,274 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "ADR 0012: draft tables",
+  "locale": "en",
+  "output": "0012-schema.html",
+  "quality_profile": "standard"
+ },
+ "layout": {
+  "mode": "grid",
+  "gapX": 110
+ },
+ "entities": [
+  {
+   "id": "templates",
+   "label": "templates",
+   "row": 0,
+   "col": 0,
+   "change": "modified",
+   "detail": "Created when a draft is kept, with the id reserved by its draft request.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk"
+    },
+    {
+     "name": "name",
+     "type": "TEXT"
+    },
+    {
+     "name": "style",
+     "type": "TEXT"
+    },
+    {
+     "name": "status",
+     "type": "TEXT"
+    },
+    {
+     "name": "head_revision_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "published_revision_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "reference_image_uri",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "reference_thumb_uri",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT"
+    },
+    {
+     "name": "updated_at",
+     "type": "TEXT"
+    },
+    {
+     "name": "reference_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "brand_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "base_template_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "base_revision_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "base_seen_revision_id",
+     "type": "TEXT NULL"
+    },
+    {
+     "name": "ai_choices",
+     "type": "TEXT NULL",
+     "change": "added"
+    }
+   ]
+  },
+  {
+   "id": "template_draft_requests",
+   "label": "template_draft_requests",
+   "row": 0,
+   "col": 1,
+   "change": "added",
+   "detail": "One row per brief. template_id is reserved before any template exists.",
+   "attributes": [
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "pk",
+     "change": "added"
+    },
+    {
+     "name": "name",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "style",
+     "type": "TEXT",
+     "change": "added"
+    },
+    {
+     "name": "prompt",
+     "type": "TEXT",
+     "change": "added"
+    },
+    {
+     "name": "reference_id",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "reference_image_uri",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "reference_thumb_uri",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "kept_candidate_id",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "saved_at",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "change": "added"
+    }
+   ]
+  },
+  {
+   "id": "template_draft_candidates",
+   "label": "template_draft_candidates",
+   "row": 0,
+   "col": 2,
+   "change": "added",
+   "detail": "One row per model and effort. Design columns are cleared at first save.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "TEXT",
+     "key": "pk",
+     "change": "added"
+    },
+    {
+     "name": "template_id",
+     "type": "TEXT",
+     "key": "fk",
+     "references": "template_draft_requests.template_id",
+     "change": "added"
+    },
+    {
+     "name": "model_id",
+     "type": "TEXT",
+     "change": "added"
+    },
+    {
+     "name": "effort",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "change": "added"
+    },
+    {
+     "name": "error",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "design_name",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "html",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "css",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "settings",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "manifest",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "note",
+     "type": "TEXT NULL",
+     "change": "added"
+    },
+    {
+     "name": "cost_micro_usd",
+     "type": "INTEGER",
+     "change": "added"
+    },
+    {
+     "name": "cost_up_to",
+     "type": "INTEGER",
+     "change": "added"
+    },
+    {
+     "name": "cost_estimated",
+     "type": "INTEGER",
+     "change": "added"
+    },
+    {
+     "name": "duration_ms",
+     "type": "INTEGER NULL",
+     "change": "added"
+    },
+    {
+     "name": "created_at",
+     "type": "TEXT",
+     "change": "added"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "cand_req",
+   "from": "template_draft_candidates",
+   "to": "template_draft_requests",
+   "label": "drafts for",
+   "fromCardinality": "many",
+   "toCardinality": "one",
+   "change": "added"
+  },
+  {
+   "id": "req_tpl",
+   "from": "template_draft_requests",
+   "to": "templates",
+   "label": "same id, no FK",
+   "fromCardinality": "one",
+   "toCardinality": "one",
+   "toOptional": true,
+   "identifying": false,
+   "variant": "dashed",
+   "change": "added"
+  }
+ ]
+}

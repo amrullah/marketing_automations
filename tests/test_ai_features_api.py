@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from marketing_automations.api.app import create_app
-from tests.fakes import FakeBackend, FakePriceLists, good_answer
+from tests.fakes import FakeBackend, FakePriceLists, good_answer, post_template
 from tests.test_catalogue_api import catalogue, model, new_model, new_template
 
 URL = "/api/settings/ai-features"
@@ -66,10 +66,9 @@ def test_blocked_choices_give_reason(c):
     c.post("/api/ai/models", json=new_model(id="gpt-x", provider_id="openai"))
     assert "image" in option(c, "creative_critique", "claude-blind")["blocked"]
     assert option(c, "template_edit", "claude-blind")["blocked"] is None
-    assert "later" in option(c, "template_edit", "gpt-x")["blocked"]
+    assert option(c, "template_edit", "gpt-x")["blocked"] is None  # unlocked (ADR 0012 #4)
     low = "low"
-    for choice in ({"model": "claude-blind", "effort": low}, {"model": "gpt-x", "effort": low},
-                   {"model": "nope", "effort": low}, {"model": "claude-opus-5-5", "effort": "extreme"}):
+    for choice in ({"model": "claude-blind", "effort": low}, {"model": "nope", "effort": low}, {"model": "claude-opus-5-5", "effort": "extreme"}):
         r = save(c, creative_critique=choice)
         assert r.status_code == 422 and r.json()["detail"], choice
 
@@ -102,6 +101,6 @@ def test_reference_image_is_blocked_before_paying_when_the_model_cannot_read_ima
     ref = c.post("/api/references", files={"file": ("a.png", product_png, "image/png")})
     assert ref.status_code in (200, 201), ref.text
     rid = ref.json().get("id") or ref.json()["reference"]["id"]
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x", "reference_id": rid})
+    r = post_template(c, prompt="x", reference_id=rid)
     assert r.status_code == 422 and "image" in r.json()["detail"]
     assert c.app.state.builder.backend.requests == []

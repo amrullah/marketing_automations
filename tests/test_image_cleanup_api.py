@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from marketing_automations.api.app import create_app
-from tests.fakes import FakeBackend, FakeRemover, good_answer
+from tests.fakes import FakeBackend, FakeRemover, good_answer, post_template
 
 URL = "/api/images/remove-background"
 
@@ -111,7 +111,7 @@ def test_an_unavailable_method_is_listed_with_the_reason_and_refused(settings):
 # Criterion (Template Builder): a second sample of the same type is a new address, so the preview reloads.
 def test_a_second_sample_image_gets_a_new_address(settings):
     client = make(settings, answers=[good_answer()])
-    tid = client.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"}).json()["template"]["id"]
+    tid = post_template(client, prompt="x").json()["template"]["id"]
 
     def upload(color):
         r = client.post(f"/api/builder/templates/{tid}/sample-image", files={"file": ("s.png", photo("PNG", color=color), "image/png")})

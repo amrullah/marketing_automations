@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
 from marketing_automations.api.app import create_app
-from tests.fakes import FakeBackend, good_answer
+from tests.fakes import FakeBackend, good_answer, post_template
 
 
 def png(color="#0F7C80", size=(1200, 900)) -> bytes:
@@ -35,7 +35,7 @@ def upload(c, data=None, filename="Summer_sale-ad.png", ctype="image/png", **for
 
 
 def create_from(c, reference_id, **data):
-    return c.post("/api/builder/templates", data={"style": "minimal_product", "reference_id": reference_id, **data})
+    return post_template(c, reference_id=reference_id, **data)
 
 
 def made_from(c, rid):
@@ -139,7 +139,7 @@ def test_create_no_longer_takes_a_reference_file(settings):
     c, backend = make_client(settings, good_answer())
     r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "wallet ad"},
                files={"reference": ("r.png", png(), "image/png")})
-    assert r.status_code == 201 and "image" not in json.dumps(backend.requests[0].messages)
+    assert r.status_code == 422 and backend.requests == []  # this route only duplicates now (ADR 0012)
 
 
 def test_unknown_reference_id_is_not_found(settings):
@@ -206,7 +206,7 @@ def test_a_duplicate_inherits_the_reference(settings):
 
 def test_templates_without_a_reference_work_as_before(settings):
     c, backend = make_client(settings, good_answer())
-    out = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "wallet ad"})
+    out = post_template(c, prompt="wallet ad")
     assert out.status_code == 201
     state = c.get(f"/api/builder/templates/{out.json()['template']['id']}").json()
     assert state["reference_url"] is None and c.get("/api/references").json() == []

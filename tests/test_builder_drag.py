@@ -11,14 +11,14 @@ import httpx
 from playwright.sync_api import sync_playwright
 
 from marketing_automations.rendering.renderer import Renderer
-from tests.fakes import good_answer
+from tests.fakes import good_answer, post_template
 
 URL = "/api/builder/templates"
 
 
 def _open(p, live_server, *answers):
     base = live_server(good_answer(), *answers)
-    tid = httpx.post(base + URL, data={"style": "minimal_product", "prompt": "x"}, timeout=60).json()["template"]["id"]
+    tid = post_template(httpx.Client(base_url=base, timeout=60), prompt="x").json()["template"]["id"]
     browser = p.chromium.launch()
     page = browser.new_context(viewport={"width": 1500, "height": 1300}).new_page()
     page.goto(f"{base}/builder#/t/{tid}")

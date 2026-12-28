@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from marketing_automations.ai.backend import AnthropicBackend, describe_credentials
 from marketing_automations.api.app import create_app
+from tests.fakes import post_template
 
 SECRET = "sk-ant-api03-THISISTHEFULLSECRETKEYVALUE"
 
@@ -16,8 +17,10 @@ def _stub_client(exc):
     def stream(**kwargs):
         raise exc
 
-    return SimpleNamespace(api_key=SECRET, auth_token=None, base_url="https://api.anthropic.com",
-                           beta=SimpleNamespace(messages=SimpleNamespace(stream=stream)))
+    client = SimpleNamespace(api_key=SECRET, auth_token=None, base_url="https://api.anthropic.com",
+                             beta=SimpleNamespace(messages=SimpleNamespace(stream=stream)))
+    client.with_options = lambda **kwargs: client  # template calls set a time limit (ADR 0012 #3)
+    return client
 
 
 def _auth_error():
@@ -35,8 +38,8 @@ def test_credentials_are_masked():
 def test_ai_401_logs_traceback_and_context_but_never_the_secret(settings, caplog):
     caplog.set_level(logging.INFO, logger="marketing_automations")
     c = TestClient(create_app(settings, backend=AnthropicBackend(client=_stub_client(_auth_error()))))
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
-    assert r.status_code == 502
+    r = post_template(c, prompt="x")
+    assert r.status_code == 422 and "401" in r.json()["detail"]  # the draft carries the error (ADR 0012 #2)
 
     text = "\n".join(rec.getMessage() for rec in caplog.records)
     # one-line context from the backend: what was called, with what, and the API's own diagnosis
@@ -44,8 +47,8 @@ def test_ai_401_logs_traceback_and_context_but_never_the_secret(settings, caplog
     assert "fallback=claude-opus-4-8" in text and "effort=high" in text and "credentials=api_key=sk-...(len" in text
     # domain context from the service
     assert "feature=template_create" in text
-    # full traceback, including the original exception chain, logged at the HTTP boundary
-    boundary = [rec for rec in caplog.records if rec.getMessage().startswith("Builder request failed -> HTTP 502")]
+    # full traceback, including the original exception chain, logged by the draft job
+    boundary = [rec for rec in caplog.records if rec.getMessage().startswith("Draft failed")]
     assert len(boundary) == 1 and boundary[0].levelno == logging.ERROR and boundary[0].exc_info
     assert boundary[0].exc_info[0].__name__ == "AIError"
     assert type(boundary[0].exc_info[1].__cause__).__name__ == "AuthenticationError"

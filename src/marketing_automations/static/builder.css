@@ -40,3 +40,9 @@ details { margin: 6px 0; } summary { cursor: pointer; font-weight: 600; }
 .guide { position: absolute; background: #ec4899; pointer-events: none; }
 .guide.x { top: 0; bottom: 0; width: 1px; } .guide.y { left: 0; right: 0; height: 1px; }
 .layout-warnings { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: #92400e; }
+
+/* model choice and side-by-side drafts (ADR 0012) */
+.choice { display: flex; gap: 8px; align-items: center; margin: 6px 0; } .choice select { flex: 1 1 0; min-width: 0; } .choice select.effort { flex: 0 0 auto; width: auto; }
+.choice-row { display: flex; gap: 10px; align-items: center; } .choice-row .choice { flex: 1; }
+.drafts { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; } .draft { width: 330px; }
+.refthumb { max-height: 120px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }

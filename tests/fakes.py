@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 
 from PIL import Image, ImageChops
 
@@ -135,3 +136,87 @@ class FakePriceLists:
         if self.modelsdev_down:
             raise ListUnavailable("models.dev")
         return self.modelsdev_data
+
+
+class ModelBackend:
+    """A fake that answers by model, because parallel drafts have no fixed order (ADR 0012).
+
+    `answers` maps a model to one answer, or to a list used in order (the last one repeats). An answer that is an
+    exception is raised. Put a cleared Event in `hold[model]` to keep that model's call "working".
+    """
+
+    def __init__(self, answers: dict | None = None, usage=Usage(1000, 500)):
+        self.answers, self.usage, self.requests = dict(answers or {}), usage, []
+        self.hold: dict[str, threading.Event] = {}
+        self._lock = threading.Lock()
+
+    def complete(self, request: AIRequest) -> AIResult:
+        with self._lock:
+            self.requests.append(request)
+        if (event := self.hold.get(request.model)) is not None:
+            event.wait(20)
+        with self._lock:
+            answer = self.answers.get(request.model, good_answer())
+            if isinstance(answer, list):
+                answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if isinstance(answer, BaseException):
+            raise answer
+        if isinstance(answer, AIResult):
+            return answer
+        return AIResult(answer, [UsagePart(request.model, self.usage)], request_id="req_fake", stop_reason="end_turn")
+
+
+DRAFTS = "/api/builder/templates/drafts"
+
+
+def start_drafts(c, *choices, **body) -> dict:
+    """Start a brief with (model, effort) choices and return the 202 answer."""
+    body = {"style": "minimal_product", "prompt": "wallet ad", **body}
+    if choices:
+        body["choices"] = [{"model": m, "effort": e} for m, e in choices]
+    r = c.post(DRAFTS, json=body)
+    assert r.status_code == 202, r.text
+    return r.json()
+
+
+def wait_drafts(c, tid: str, timeout: float = 20) -> dict:
+    """The brief once no draft is running."""
+    end = time.monotonic() + timeout
+    while True:
+        r = c.get(f"{DRAFTS}/{tid}")
+        assert r.status_code == 200, r.text
+        brief = r.json()
+        if all(d["status"] != "running" for d in brief["drafts"]):
+            return brief
+        assert time.monotonic() < end, "drafts did not finish"
+        time.sleep(0.02)
+
+
+def draft(c, *choices, **body) -> dict:
+    return wait_drafts(c, start_drafts(c, *choices, **body)["template_id"])
+
+
+class Answer:
+    def __init__(self, status_code: int, body: dict):
+        self.status_code, self.body, self.text = status_code, body, json.dumps(body)
+
+    def json(self) -> dict:
+        return self.body
+
+
+def post_template(c, **data):
+    """One first draft, waited for and answered as `POST /templates` did before drafts became jobs (ADR 0012 #2).
+
+    201 with the new template; 422 with the draft's error; or the refusal to start it, as it came.
+    """
+    r = c.post(DRAFTS, json={"style": "minimal_product", **data})
+    if r.status_code != 202:
+        return r
+    brief = wait_drafts(c, r.json()["template_id"])
+    d = brief["drafts"][0]
+    if d["status"] != "ok":
+        return Answer(422, {"detail": d["error"]})
+    state = c.get(f"/api/builder/templates/{brief['template_id']}").json()
+    costs = {f"{name}{key[4:]}": src[key] for name, src in (("round_cost", d), ("total_cost", state["template"]))
+             for key in ("cost_micro_usd", "cost_up_to", "cost_estimated")}
+    return Answer(201, {"template": state["template"], "revision": state["head"], "notes": d["note"], **costs})

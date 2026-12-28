@@ -2,6 +2,7 @@ import { html, useState, useEffect } from "../vendor/htm-preact-standalone.modul
 import { get, post, request, costText, ApiError } from "./api.js";
 import { ReferencePicker } from "../references/picker.js";
 import { MakeCopy, BaseNote } from "./copy.js";
+import { ChoicePicker, BlockedModels } from "./choice.js";
 
 function NewTemplate({ meta, templates, onCreated }) {
   const [method, setMethod] = useState("prompt");
@@ -10,6 +11,9 @@ function NewTemplate({ meta, templates, onCreated }) {
   const [prompt, setPrompt] = useState("");
   const [ref, setRef] = useState(null);
   const [fromId, setFromId] = useState("");
+  const options = meta.ai_options.template_create;
+  const [choices, setChoices] = useState([options.default]);
+  const change = (i, c) => setChoices((l) => l.map((x, j) => (j === i ? c : x)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -17,14 +21,17 @@ function NewTemplate({ meta, templates, onCreated }) {
     e.preventDefault();
     setError(""); setBusy(true);
     try {
-      const fd = new FormData();
-      fd.append("style", style);
-      if (name) fd.append("name", name);
-      if (method === "prompt") fd.append("prompt", prompt);
-      if (method === "reference") { if (!ref) throw new ApiError("Pick a reference, or upload a new image."); fd.append("reference_id", ref.id); fd.append("prompt", prompt); }
-      if (method === "existing") { if (!fromId) throw new ApiError("Choose a template to copy."); fd.append("from_template_id", fromId); }
-      const out = await request("POST", "/api/builder/templates", fd);
-      onCreated(out.template.id);
+      if (method === "existing") {
+        if (!fromId) throw new ApiError("Choose a template to copy.");
+        const fd = new FormData(); fd.append("from_template_id", fromId);
+        if (name) fd.append("name", name);
+        onCreated((await request("POST", "/api/builder/templates", fd)).template.id);
+      } else {
+        if (method === "reference" && !ref) throw new ApiError("Pick a reference, or upload a new image.");
+        const brief = await post("/api/builder/templates/drafts", {
+          style, name, prompt, reference_id: method === "reference" ? ref.id : null, choices });
+        location.hash = `#/d/${brief.template_id}/new`;
+      }
     } catch (err) { setError(err.message + (err.detail?.violations ? "\n• " + err.detail.violations.join("\n• ") : "")); }
     finally { setBusy(false); }
   }
@@ -49,11 +56,50 @@ function NewTemplate({ meta, templates, onCreated }) {
         <option value="">Choose…</option>
         ${templates.map((t) => html`<option value=${t.id}>${t.name}</option>`)}
       </select></label>`}
+    ${method !== "existing" && html`<fieldset><legend>Models (up to three, compared side by side)</legend>
+      ${choices.map((c, i) => html`<div class="choice-row" data-testid="choice-row" key=${i}>
+        <${ChoicePicker} options=${options.models} value=${c} onChange=${(v) => change(i, v)} label=${`Draft ${i + 1}`} testid="choice" withImage=${method === "reference"} />
+        ${choices.length > 1 && html`<button type="button" class="link" data-testid="remove-choice" onClick=${() => setChoices((l) => l.filter((_, j) => j !== i))}>Remove</button>`}
+      </div>`)}
+      ${choices.length < 3 && html`<button type="button" class="link" data-testid="add-choice" onClick=${() => setChoices((l) => [...l, l[l.length - 1]])}>+ Compare with another model</button>`}
+      <${BlockedModels} options=${options.models} withImage=${method === "reference"} />
+    </fieldset>`}
     <label>Name (optional)<input type="text" value=${name} onInput=${(e) => setName(e.target.value)} /></label>
     ${method !== "existing" && !meta.ai_configured && html`<p class="error">The AI isn't set up (no key for the chosen model's provider, see <a href="/models">Models and prices</a>), so new designs can't be created. Copying works.</p>`}
-    <button disabled=${busy}>${busy ? "Designing… this can take up to a minute" : method === "existing" ? "Copy" : "Create first draft"}</button>
+    <button disabled=${busy}>${busy ? "Starting…" : method === "existing" ? "Copy" : "Create first draft"}</button>
     ${error && html`<p class="error" role="alert">${error}</p>`}
   </form>`;
+}
+
+function Unfinished() {
+  const [briefs, setBriefs] = useState([]);
+  const load = () => get("/api/builder/templates/drafts").then(setBriefs).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!briefs.length) return null;
+  const discard = async (b) => {
+    if (!confirm("Discard this brief and its drafts? What they cost stays in the totals.")) return;
+    await request("DELETE", `/api/builder/templates/drafts/${b.template_id}`).catch(() => {}); load();
+  };
+  return html`<section class="panel"><h2>Unfinished briefs</h2><table>
+    ${briefs.map((b) => html`<tr data-testid="unfinished-row">
+      <td><a href=${`#/d/${b.template_id}`}>${b.name || b.prompt || "From a reference ad"}</a></td>
+      <td>${b.drafts.map((d) => `${d.model_label}: ${d.status === "ok" ? "ready" : d.status === "running" ? "designing" : "failed"}`).join(" · ")}</td>
+      <td class="num">${costText(b, "total_cost")}</td>
+      <td class="actions"><button class="link" onClick=${() => discard(b)}>Discard</button></td></tr>`)}
+  </table></section>`;
+}
+
+function ModelResults() {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { get("/api/builder/model-results").then(setRows).catch(() => {}); }, []);
+  if (!rows.length) return null;
+  return html`<section class="panel" data-testid="model-results"><h2>Model results</h2><table>
+    <tr><th>Model</th><th>Effort</th><th class="num">Compared</th><th class="num">Kept</th><th class="num">Failed drafts</th><th class="num">Average cost</th><th class="num">Average time</th></tr>
+    ${rows.map((r) => html`<tr><td>${r.model_label}</td><td>${r.effort || "–"}</td><td class="num">${r.compared}</td><td class="num">${r.kept}</td><td class="num">${r.failed}</td>
+      <td class="num">${r.avg_cost_micro_usd == null ? "–" : costText(r, "avg_cost")}</td>
+      <td class="num">${r.avg_duration_ms == null ? "–" : `${Math.round(r.avg_duration_ms / 1000)} s`}</td></tr>`)}
+  </table>
+  <p class="hint">A comparison counts once its template is saved, and needs at least two successful drafts. Averages use those drafts only.</p></section>`;
 }
 
 function Costs() {
@@ -115,6 +161,7 @@ export function List({ meta, open }) {
     <h1>Template Builder <small>Create and tweak reusable templates. No code needed.</small></h1>
     ${error && html`<p class="error" role="alert">${error}</p>`}
     <${NewTemplate} meta=${meta} templates=${bases} onCreated=${open} />
+    <${Unfinished} />
     <section class="panel"><div class="row-head"><h2>Templates</h2>
       <label class="filebtn secondary">Import file<input type="file" accept=".zip" hidden onChange=${importFile} /></label></div>
       <table class="templates">
@@ -124,6 +171,7 @@ export function List({ meta, open }) {
     ${copying && html`<${MakeCopy} base=${copying} brands=${meta.brands} onDone=${open} onCancel=${() => setCopying(null)} />`}
     ${Object.keys(byBrand).length > 0 && html`<section class="panel" data-testid="brand-copies"><h2>Brand copies</h2>
       ${Object.entries(byBrand).map(([brand, list]) => html`<h3>${brand}</h3><table class="templates">${list.map(row)}</table>`)}</section>`}
+    <${ModelResults} />
     <${Costs} />
   </main>`;
 }

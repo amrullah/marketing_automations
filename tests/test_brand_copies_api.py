@@ -11,7 +11,7 @@ import zipfile
 from fastapi.testclient import TestClient
 
 from marketing_automations.api.app import create_app
-from tests.fakes import FakeBackend, good_answer
+from tests.fakes import FakeBackend, good_answer, post_template
 from tests.test_brands_api import finish, new_brand
 
 BASE = "minimal_product"
@@ -276,8 +276,7 @@ def test_copy_inherits_reference_and_counts_in_made_from_list(settings):
     c = make_client(settings, good_answer())
     brand = second_brand(c)
     ref = c.post("/api/references", files={"file": ("a.png", buf.getvalue(), "image/png")}).json()
-    base = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "ad",
-                                                  "reference_id": ref["id"]}).json()["template"]["id"]
+    base = post_template(c, prompt="ad", reference_id=ref["id"]).json()["template"]["id"]
     save(c, base, "Referenced base")
     copy = make_copy(c, brand, base=base)
     assert copy["reference_id"] == ref["id"]

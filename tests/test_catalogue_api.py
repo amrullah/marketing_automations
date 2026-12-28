@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from marketing_automations.ai.backend import AIResult, UsagePart
 from marketing_automations.api.app import create_app
 from marketing_automations.costs.pricing import Usage
-from tests.fakes import FakeBackend, FakePriceLists, good_answer
+from tests.fakes import FakeBackend, FakePriceLists, good_answer, post_template
 
 PRICES = {"input": 4.0, "output": 20.0, "cache_write_5m": 5.0, "cache_write_1h": 8.0, "cache_read": 0.2}
 MANUAL = {"prices": PRICES, "peak_rate": False, "source": "manual", "source_url": None}
@@ -31,7 +31,7 @@ def new_model(**over):
 
 
 def new_template(c):
-    return c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
+    return post_template(c, prompt="x")
 
 
 def ai_calls(c):
@@ -158,7 +158,7 @@ def test_model_ids_may_contain_a_slash(settings):
 def test_unknown_model_is_logged_then_fails(settings):
     c = make_client(settings, good_answer(), good_answer(), model="claude-surprise")
     r = new_template(c)
-    assert r.status_code == 502
+    assert r.status_code == 422
     assert "claude-surprise" in r.json()["detail"] and "accepted names" in r.json()["detail"]
     row = ai_calls(c)[0]
     assert row["status"] == "unknown_model" and row["cost_estimated"] == 1

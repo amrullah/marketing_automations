@@ -5,7 +5,7 @@ import logging
 import openai
 
 from ..costs.pricing import Usage
-from .backend import AIError, AIRequest, AIResult, UsagePart, describe_credentials, finish
+from .backend import AIError, AIRequest, AIResult, UsagePart, describe_credentials, finish, limited
 from .structure import with_structure
 
 log = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ class OpenAIBackend:
             system = with_structure(request.system, request.schema)
             options["response_format"] = {"type": "json_object"}
         try:
-            answer = self.client.chat.completions.create(
+            answer = limited(self.client, request).chat.completions.create(
                 model=request.model, messages=_messages(system, request.messages), **options)
         except openai.APIStatusError as exc:
             log.error("OpenAI-format API error: status=%s type=%s request_id=%s message=%r %s", exc.status_code,

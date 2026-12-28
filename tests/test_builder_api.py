@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from marketing_automations.api.app import create_app
-from tests.fakes import FakeBackend, good_answer
+from tests.fakes import DRAFTS, FakeBackend, good_answer, post_template
 
 
 def make_client(settings, *answers, **kw):
@@ -14,7 +14,7 @@ def make_client(settings, *answers, **kw):
 
 
 def new_template(c, **data):
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "wallet ad", **data})
+    r = post_template(c, **{"prompt": "wallet ad", **data})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -26,7 +26,7 @@ def test_meta_and_ai_flag(settings):
     assert {s["id"] for s in m["styles"]} == {"minimal_product", "product_benefits", "social_proof", "offer_sale", "bold_typography"}
     c2 = TestClient(create_app(settings, use_default_backend=False))
     assert c2.get("/api/builder/meta").json()["ai_configured"] is False
-    r = c2.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
+    r = c2.post(DRAFTS, json={"style": "minimal_product", "prompt": "x"})
     assert r.status_code == 422 and "ANTHROPIC_API_KEY" in r.json()["detail"]
 
 
@@ -103,10 +103,10 @@ def test_save_blocked_when_text_overflows(settings):
 def test_rejected_round_message_and_cost_logged(settings):
     bad = good_answer(html="<div class='canvas'><iframe></iframe></div>")
     c, backend = make_client(settings, bad, bad)
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
-    assert r.status_code == 422 and "iframe" in " ".join(r.json()["detail"]["violations"])
+    r = post_template(c, prompt="x")
+    assert r.status_code == 422 and "iframe" in r.json()["detail"]
     assert len(backend.requests) == 2
-    assert c.get("/api/builder/costs").json()["per_template"][0]["name"] == "(never created)"
+    assert c.get("/api/builder/costs").json()["per_template"][0]["name"] == "(unfinished brief)"
     assert c.get("/api/builder/templates").json() != []  # only the seed template exists; nothing half-created
     assert [t["id"] for t in c.get("/api/builder/templates").json()] == ["minimal_product"]
 
@@ -172,7 +172,7 @@ def test_missing_price_returns_409_without_calling_ai(settings, tmp_path):
     s2 = Settings(root=tmp_path, data_dir=tmp_path / "d")  # no prices.toml here
     backend = FakeBackend(good_answer())
     c = TestClient(create_app(s2, backend=backend))
-    r = c.post("/api/builder/templates", data={"style": "minimal_product", "prompt": "x"})
+    r = c.post(DRAFTS, json={"style": "minimal_product", "prompt": "x"})
     assert r.status_code == 409 and "Models and prices" in r.json()["detail"] and backend.requests == []
 
 
