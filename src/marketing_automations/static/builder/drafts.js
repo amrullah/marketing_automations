@@ -5,10 +5,11 @@ import { ChoicePicker } from "./choice.js";
 import { BriefForm } from "./brief-form.js";
 import { dropForm, formOfBrief, loadForm, roundBody, saveForm, summary, withRound } from "./brief.js";
 import { fieldNames } from "./missing.js";
+import { ColorPicker } from "./preview.js";
 
 const POLL_MS = 700, MAX_DRAFTS = 3;
 
-function DraftCard({ tid, meta, brief, d, palette, canRetry, onRetry, onKeep }) {
+function DraftCard({ tid, meta, brief, d, palette, brand, canRetry, onRetry, onKeep }) {
   return html`<div class="panel draft" data-testid="draft-card" data-model=${d.model}>
     <h3>${d.model_label} <small>${d.effort || ""}</small> ${brief.kept_candidate_id === d.id && html`<span class="pill green">Kept</span>`}</h3>
     <p class="hint" data-testid="draft-cost">Cost ${costText(d)}${d.duration_ms != null ? ` · ${Math.round(d.duration_ms / 1000)} s` : ""}</p>
@@ -16,8 +17,8 @@ function DraftCard({ tid, meta, brief, d, palette, canRetry, onRetry, onKeep }) 
     ${d.status === "failed" && html`<p class="error">${d.error}</p>
       ${canRetry && html`<button class="secondary" onClick=${() => onRetry({ model: d.model, effort: d.effort })}>Try again</button>`}`}
     ${d.status === "ok" && d.has_design && html`
-      <${Frame} width=${300} title=${`Draft by ${d.model_label}`} deps=${[d.id, palette]}
-        load=${() => request("POST", `/api/builder/templates/drafts/${tid}/candidates/${d.id}/preview`, { palette })} />
+      <${Frame} width=${300} title=${`Draft by ${d.model_label}`} deps=${[d.id, palette, brand]}
+        load=${() => request("POST", `/api/builder/templates/drafts/${tid}/candidates/${d.id}/preview`, { palette: brand ? null : palette, brand: brand || null })} />
       ${d.missing.length > 0 && html`<p class="warn" data-testid="draft-missing">Missing: ${fieldNames(meta, d.missing).join(", ")}</p>`}
       ${d.note && html`<p class="note">${d.note}</p>`}
       <button onClick=${() => onKeep(d)}>Keep this one</button>`}
@@ -25,7 +26,7 @@ function DraftCard({ tid, meta, brief, d, palette, canRetry, onRetry, onKeep }) 
 }
 
 // One round: the drafts that had the same request (ADR 0013 #6). A retry or an added model stays in it.
-function Round({ tid, meta, brief, round, palette, onAdd, onKeep, onUse }) {
+function Round({ tid, meta, brief, round, palette, brand, onAdd, onKeep, onUse }) {
   const options = meta.ai_options.template_create;
   const [choice, setChoice] = useState(options.default);
   const drafts = brief.drafts.filter((d) => d.round === round.number);
@@ -35,7 +36,7 @@ function Round({ tid, meta, brief, round, palette, onAdd, onKeep, onUse }) {
       ${!brief.saved_at && html`<button class="link" data-testid="use-inputs" onClick=${() => onUse(round)}>Use these inputs</button>`}</div>
     <p class="hint">${summary(meta, round) || "Everything left to the AI"}</p>
     ${round.request_text && html`<details><summary>What the AI was asked</summary><pre class="airequest">${round.request_text}</pre></details>`}
-    <div class="drafts">${drafts.map((d) => html`<${DraftCard} key=${d.id} tid=${tid} meta=${meta} brief=${brief} d=${d} palette=${palette}
+    <div class="drafts">${drafts.map((d) => html`<${DraftCard} key=${d.id} tid=${tid} meta=${meta} brief=${brief} d=${d} palette=${palette} brand=${brand}
       canRetry=${open} onRetry=${(c) => onAdd(round, c)} onKeep=${onKeep} />`)}</div>
     ${open && html`<details><summary>Add a model to this round</summary>
       <p class="hint">It gets the same request as the drafts above, so you can compare them fairly. To change the request, use the form and ask for another round.</p>
@@ -44,13 +45,14 @@ function Round({ tid, meta, brief, round, palette, onAdd, onKeep, onUse }) {
   </section>`;
 }
 
-// The rounds of one brief beside its form (ADR 0013 #7). All drafts use the same sample content and palette.
+// The rounds of one brief beside its form (ADR 0013 #7). All drafts use the same sample content and colours.
 export function Drafts({ tid, meta }) {
   const [brief, setBrief] = useState(null);
   const [form, setFormState] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [palette, setPalette] = useState("light");
+  const [brand, setBrand] = useState("");
   const [tick, setTick] = useState(0);
   const setForm = (f) => { setFormState(f); saveForm(tid, f); };   // only what the owner changes is kept in the browser
 
@@ -111,8 +113,8 @@ export function Drafts({ tid, meta }) {
         <button type="button" class="secondary" onClick=${newBrief}>Start a new brief</button>
       </form>`}
       <div>
-        <div class="palettes">${meta.palettes.map((p) => html`<button class=${p === palette ? "tab on" : "tab"} onClick=${() => setPalette(p)}>${p}</button>`)}</div>
-        ${[...brief.rounds].reverse().map((r) => html`<${Round} key=${r.number} tid=${tid} meta=${meta} brief=${brief} round=${r} palette=${palette}
+        <${ColorPicker} meta=${meta} palette=${palette} brand=${brand} onPalette=${setPalette} onBrand=${setBrand} />
+        ${[...brief.rounds].reverse().map((r) => html`<${Round} key=${r.number} tid=${tid} meta=${meta} brief=${brief} round=${r} palette=${palette} brand=${brand}
           onAdd=${add} onKeep=${keep} onUse=${(x) => setForm(withRound(meta, form, x))} />`)}
       </div>
     </div>

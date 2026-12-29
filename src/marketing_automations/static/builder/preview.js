@@ -13,6 +13,16 @@ function Frame({ tid, palette, brand, mode, values, productUri, settings, width,
     deps=${[tid, palette, brand, mode, JSON.stringify(values), productUri, JSON.stringify(settings)]} />`;
 }
 
+// Preset palettes or one brand's colours, logo and fonts. Shared by the editor preview and the first drafts.
+export function ColorPicker({ meta, palette, brand, onPalette, onBrand }) {
+  return html`<div class="palettes">
+    <label class="inline">Colours
+      <select value=${brand} onChange=${(e) => onBrand(e.target.value)}><option value="">Preset palettes</option>
+        ${meta.brands.map((b) => html`<option value=${b.id}>Brand: ${b.name}</option>`)}</select></label>
+    ${!brand && meta.palettes.map((p) => html`<button class=${p === palette ? "tab on" : "tab"} onClick=${() => onPalette(p)}>${p}</button>`)}
+  </div>`;
+}
+
 export function Preview({ tid, meta, head, draft, aids, onLive, onCommit, onNudge }) {
   const [palette, setPalette] = useState("light");
   const [brand, setBrand] = useState("");
@@ -46,12 +56,8 @@ export function Preview({ tid, meta, head, draft, aids, onLive, onCommit, onNudg
       <label class="inline">Text length
         <select value=${mode} onChange=${(e) => setMode(e.target.value)}><option value="short">Short</option><option value="long">Long</option><option value="max">Maximum</option></select></label>
       <label class="inline"><input type="checkbox" checked=${grid} onChange=${(e) => setGrid(e.target.checked)} disabled=${!!brand} /> All palettes</label></div>
-    <div class="palettes">
-      <label class="inline">Colours
-        <select value=${brand} onChange=${(e) => setBrand(e.target.value)}><option value="">Preset palettes</option>
-          ${meta.brands.map((b) => html`<option value=${b.id}>Brand: ${b.name}</option>`)}</select></label>
-      ${!brand && meta.palettes.map((p) => html`<button class=${p === palette ? "tab on" : "tab"} onClick=${() => { setPalette(p); setGrid(false); }}>${p}</button>`)}
-    </div>
+    <${ColorPicker} meta=${meta} palette=${palette} brand=${brand} onBrand=${setBrand}
+      onPalette=${(p) => { setPalette(p); setGrid(false); }} />
     <div class=${grid && !brand ? "pgrid" : ""}>
       ${grid && !brand ? meta.palettes.map((p) => html`<figure><${Frame} ...${common} palette=${p} width=${190} /><figcaption>${p}</figcaption></figure>`)
         : html`<${Frame} ...${common} palette=${palette} width=${400} nextToken=${nextToken} testid="preview-frame"

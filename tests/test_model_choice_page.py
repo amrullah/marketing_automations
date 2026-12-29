@@ -1,5 +1,6 @@
 """Acceptance tests (Playwright): choosing and comparing models in the Template Builder (ADR 0012)."""
 
+import re
 import threading
 
 import pytest
@@ -131,3 +132,20 @@ def test_blocked_reason_and_results_table(page, base):
     results = page.get_by_test_id("model-results")
     expect(results).to_contain_text("Claude Opus 5.5")
     expect(results).to_contain_text("GPT X")
+
+
+def test_first_drafts_can_be_shown_in_brand_colours(page, base):
+    start(page, base, (OPUS, "high"))
+    iframe = card(page, OPUS).locator("iframe")
+    expect(iframe).to_have_attribute("srcdoc", re.compile("<html"))
+    preset = iframe.get_attribute("srcdoc")
+
+    with page.expect_request(lambda r: r.url.endswith("/preview") and r.post_data_json.get("brand") == "pinespin") as sent:
+        page.get_by_label("Colours").select_option("pinespin")
+    assert sent.value.response().ok
+    expect(iframe).not_to_have_attribute("srcdoc", preset)
+    expect(page.get_by_role("button", name="dark", exact=True)).to_have_count(0)
+
+    page.get_by_label("Colours").select_option("")
+    expect(iframe).to_have_attribute("srcdoc", preset)
+    expect(page.get_by_role("button", name="dark", exact=True)).to_be_visible()
