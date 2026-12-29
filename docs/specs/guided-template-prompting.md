@@ -1,6 +1,6 @@
 # Spec: Guided Template Prompting
 
-Status: Built · Date: 2026-12-28 · Follows: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 3) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md), [template-model-choice.md](template-model-choice.md) and [reference-library.md](reference-library.md) · Input: [sample prompt analysis](../research/2026-12-28-sample-prompt-analysis.md) · Architecture: [ADR 0013](../adrs/0013-guided-template-prompting.md)
+Status: Built · Date: 2026-12-28 · Follows: [2026-12-27-guided-prompting-models-and-brand-kits.md](../brainstormings/2026-12-27-guided-prompting-models-and-brand-kits.md) (Task 3) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md), [template-model-choice.md](template-model-choice.md) and [reference-library.md](reference-library.md) · Input: [sample prompt analysis](../research/2026-12-28-sample-prompt-analysis.md) · Architecture: [ADR 0013](../adrs/0013-guided-template-prompting.md) · Changed by: [2026-12-29-visual-examples-for-guided-inputs](../improvements/2026-12-29-visual-examples-for-guided-inputs.md)
 
 ## Why
 

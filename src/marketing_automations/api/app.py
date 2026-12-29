@@ -230,6 +230,10 @@ def create_app(settings: Settings | None = None, backend: AIBackend | None = Non
     def references_page() -> FileResponse:
         return FileResponse(_STATIC_DIR / "references.html")
 
+    @app.get("/style-guide", include_in_schema=False)
+    def style_guide_page() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "style-guide.html")
+
     return app
 
 

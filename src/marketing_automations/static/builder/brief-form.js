@@ -1,7 +1,8 @@
 // The guided form (ADR 0013), on the start page and beside the rounds of a brief. Its rules live in brief.js.
-import { html, useState, useEffect } from "../vendor/htm-preact-standalone.module.js";
+import { html, useState, useEffect, useRef } from "../vendor/htm-preact-standalone.module.js";
 import { post } from "./api.js";
 import { ChoicePicker, BlockedModels } from "./choice.js";
+import { ExamplesDialog, hasExamples } from "../common/examples.js";
 import { DECIDE, applyFix, chips, offered, optionOf, putBack, removeTag, setInput, setStyle, styleFields, usedTags } from "./brief.js";
 
 const CHECK_MS = 350;
@@ -25,11 +26,15 @@ function useCheck(form, referenceId) {
 function GuidedInput({ meta, form, input, setForm }) {
   const value = form.inputs[input.id] || "", tag = form.fromTag[input.id];
   const help = optionOf(meta, input.id, value)?.help || input.help;
+  const [examples, setExamples] = useState(false), link = useRef();
+  const choose = (option) => setForm(setInput(form, input.id, option));
   return html`<div class="ginput"><label>${input.label}
-      <select aria-label=${input.label} data-testid=${`input-${input.id}`} value=${value} onChange=${(e) => setForm(setInput(form, input.id, e.target.value))}>
+      <select aria-label=${input.label} data-testid=${`input-${input.id}`} value=${value} onChange=${(e) => choose(e.target.value)}>
         <option value="" selected=${!value}>${DECIDE}</option>
         ${offered(meta, form.style, input).map((o) => html`<option value=${o.id} title=${o.help} selected=${o.id === value}>${o.label}</option>`)}
       </select></label>
+    ${hasExamples(input.id) && html`<button type="button" class="link seeexamples" ref=${link} aria-label=${`See examples of ${input.label}`} data-testid=${`input-${input.id}-examples`} onClick=${() => setExamples(true)}>See examples</button>`}
+    ${examples && html`<${ExamplesDialog} input=${input} value=${value} decide=${DECIDE} onPick=${choose} onClose=${() => { setExamples(false); link.current.focus(); }} />`}
     ${tag && html`<p class="hint" data-testid=${`input-${input.id}-source`}>From the reference tag “${tag}”${" "}<button type="button" class="link" data-testid=${`input-${input.id}-remove`} onClick=${() => setForm(removeTag(form, tag))}>Remove</button></p>`}
     ${help && html`<p class="hint">${help}</p>`}
     ${input.id === "focus" && form.notice && html`<p class="warn" data-testid="focus-reset">${form.notice}</p>`}</div>`;
@@ -74,6 +79,7 @@ export function BriefForm({ meta, form, setForm, referenceId, fromReference, loc
       ${meta.styles.map((s) => html`<option value=${s.id} selected=${s.id === form.style}>${s.label}</option>`)}</select></label>
     <p class="hint" data-testid="style-fields">Always includes: ${styleFields(meta, form.style).join(", ")}.</p>
     ${children}
+    <p class="hint">Not sure what an option means? <a href="/style-guide" target="_blank" rel="noopener" data-testid="style-guide-link">Open the Style guide ↗</a></p>
     <div class="ginputs">${meta.guided_inputs.map((i) => html`<${GuidedInput} key=${i.id} meta=${meta} form=${form} input=${i} setForm=${setForm} />`)}</div>
     <${Tags} meta=${meta} form=${form} setForm=${setForm} />
     <label>${fromReference ? "Anything to add? (optional)" : "Describe the design (optional if you chose something above)"}

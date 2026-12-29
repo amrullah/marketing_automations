@@ -8,6 +8,7 @@
   [ADR 0007](0007-reference-library.md) (#5 tags), [ADR 0012](0012-template-model-choice.md) (briefs and drafts).
   **Changes ADR 0012:** a single draft is no longer kept automatically (#2), the limit of three drafts is per
   round instead of per brief (#2), and results compare drafts of one round instead of one brief (#7).
+- Changed by: [2026-12-29-visual-examples-for-guided-inputs](../improvements/2026-12-29-visual-examples-for-guided-inputs.md) (#1: a new option also needs a drawing)
 
 ## Context
 
