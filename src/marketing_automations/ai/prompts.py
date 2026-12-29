@@ -55,6 +55,15 @@ CSS
 - Do NOT set font-size on text slots to fit; set a sensible size in `settings` instead (the tool shrinks text to fit between its max and min size).
 - Do not rely on images or textures other than the slots; decorative shapes should be CSS or inline SVG using the colour roles.
 
+# Buttons and badges (the user drags a text slot, and only what belongs to the slot moves with it)
+- A button, badge, pill or plate is the text slot itself: put its fill, border, shadow and padding on the data-slot element, \
+never on a wrapper.
+- Draw a fixed label ("CODE") or ornament with ::before or ::after on the slot, inside its box, because the tool clips \
+anything outside it. Size the slot to hold the label and the longest text.
+- Never use transform on a text slot: the tool replaces it when the user moves the element.
+- A panel that groups several slots is still allowed.
+- This applies to a first draft and to elements you add or re-lay out in a change. Do not rebuild other elements for it.
+
 # Fields (a fixed catalog; you cannot invent new ones)
 {field_lines}
 star_rating is rendered as star glyphs by the tool. benefit_1..benefit_4: use a FIXED number of benefits (e.g. exactly 3) per template.

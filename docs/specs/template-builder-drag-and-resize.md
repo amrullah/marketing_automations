@@ -1,6 +1,6 @@
 # Spec: Template Builder — Drag to Move and Resize Elements
 
-Status: Built · Date: 2026-12-18 · Follows: [2026-12-17-critique-and-usability.md](../brainstormings/2026-12-17-critique-and-usability.md) (Task 2) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md) · Builds on product decisions in [ADR 0004](../adrs/0004-undo-and-edit-history.md) · Architecture: [ADR 0006](../adrs/0006-template-builder-drag-and-resize.md)
+Status: Built · Date: 2026-12-18 · Follows: [2026-12-17-critique-and-usability.md](../brainstormings/2026-12-17-critique-and-usability.md) (Task 2) · Extends [template-builder-and-brand-kit.md](template-builder-and-brand-kit.md) · Builds on product decisions in [ADR 0004](../adrs/0004-undo-and-edit-history.md) · Architecture: [ADR 0006](../adrs/0006-template-builder-drag-and-resize.md) · Changed by: [buttons-move-as-one](../improvements/2026-12-29-buttons-move-as-one.md)
 
 ## Why
 

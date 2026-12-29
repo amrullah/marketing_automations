@@ -1,6 +1,6 @@
 # Spec: Template Builder & Brand Kit
 
-Status: Phase 1 built · Phase 2 built · Date: 2026-12-10 (Phase 2 revised 2026-12-11) · Follows: [creative-pattern-library-poc.md](creative-pattern-library-poc.md) · Architecture: [ADR 0002](../adrs/0002-template-builder-architecture.md), [ADR 0003](../adrs/0003-brand-kit-extraction-architecture.md) · Changed by: [complete-first-drafts](../improvements/2026-12-28-complete-first-drafts.md)
+Status: Phase 1 built · Phase 2 built · Date: 2026-12-10 (Phase 2 revised 2026-12-11) · Follows: [creative-pattern-library-poc.md](creative-pattern-library-poc.md) · Architecture: [ADR 0002](../adrs/0002-template-builder-architecture.md), [ADR 0003](../adrs/0003-brand-kit-extraction-architecture.md) · Changed by: [complete-first-drafts](../improvements/2026-12-28-complete-first-drafts.md), [buttons-move-as-one](../improvements/2026-12-29-buttons-move-as-one.md)
 
 ## Why
 
